@@ -293,6 +293,10 @@ func _mudar(d: int) -> void:
 	# (trocou o MODO ou as fichas por jogador: a trava já fica como o modo
 	# manda, na hora - a regra é da Trava, que ouve os ajustes)
 	Ajustes.definir(item[1], item[2], v)
+	if item[2] == "modo_livre" and not bool(v):
+		# MODO FICHAS: o Arduino passa a ser necessário (moedeiro e trava) -
+		# o operador está aqui com o controle: a janela do USB já pode vir
+		ArduinoBridge.pedir_permissao_agora()
 	if item[2] == "porta_invertida":
 		ArduinoBridge.reenviar_porta()
 	if item[2] == "porta_tempo" or item[2] == "porta_fim_de_curso":

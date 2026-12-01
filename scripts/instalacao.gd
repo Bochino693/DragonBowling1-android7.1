@@ -7,19 +7,20 @@ extends Node
 ## Na primeira vez que o jogo abre na TV Box aparece o convite "PRIMEIRA
 ## INSTALAÇÃO: aperte OK no controle remoto". Com o OK, uma janela do Android
 ## por vez, cada uma com o aviso na tela do que tocar:
-##   1. ARDUINO no USB: "USAR POR PADRÃO" (Sempre) - o Android dá a permissão
-##      sozinho a cada vez que liga, e o Arduino nunca mais pergunta;
-##   2. SOBREPOR A OUTROS APPS (Android 10+, se a TV tiver a página): o jogo
+##   1. SOBREPOR A OUTROS APPS (Android 10+, se a TV tiver a página): o jogo
 ##      abre ao ligar mesmo sem ser a tela inicial;
-##   3. TELA INICIAL: DRAGON BOWLING + SEMPRE - o Android abre a tela inicial
+##   2. TELA INICIAL: DRAGON BOWLING + SEMPRE - o Android abre a tela inicial
 ##      SEMPRE (ao ligar na tomada, ao voltar da espera, a cada HOME e se o
 ##      jogo cair) e nunca a bloqueia, em nenhuma TV Box;
-##   4. ABRIR AO LIGAR E ARDUINO (acessibilidade): o serviço "Dragon Bowling:
+##   3. ABRIR AO LIGAR E ARDUINO (acessibilidade): o serviço "Dragon Bowling:
 ##      abrir ao ligar e Arduino" - o Android o liga a cada vez que a TV liga,
 ##      mesmo nas TV Boxes que não avisam "ligou" aos apps (nelas nem os apps
 ##      de auto start abrem nada): ele abre o jogo, traz o jogo de volta
-##      quando a tela da TV aparece e aceita a janela do USB.
-## Os passos 3 e 4 são os dois caminhos que o Android não bloqueia: com os
+##      quando a tela da TV aparece e aceita a janela do USB;
+##   4. ARDUINO no USB (SÓ NO MODO FICHAS: no modo livre a Zero Delay basta e
+##      nada é pedido): "USAR POR PADRÃO" (Sempre). Fica por último: com o
+##      serviço do passo 3 ligado, ele mesmo aperta o OK da janela do USB.
+## Os passos 2 e 3 são os dois caminhos que o Android não bloqueia: com os
 ## dois, o jogo abre sempre. Eles esperam o OK do controle antes de abrir a
 ## tela do Android (para dar tempo de ler o que fazer nela).
 ## O que já está permitido é pulado. No fim fica guardado: NUNCA MAIS aparece
@@ -38,21 +39,22 @@ extends Node
 
 signal acabou
 
-const PASSOS := ["arduino", "sobrepor", "inicio", "auto_ok"]
+const PASSOS := ["sobrepor", "inicio", "auto_ok", "arduino"]
 ## a instalação mudou: a TV que já tinha feito convida de novo UMA vez (o
-## que já está feito é pulado). 2: a tela inicial e o serviço de abrir ao ligar
-const VERSAO := 2
+## que já está feito é pulado). 2: a tela inicial e o serviço de abrir ao
+## ligar; 3: o Arduino só no modo fichas, por último
+const VERSAO := 3
 ## os passos que esperam o OK do controle antes de abrir a tela do Android
 const COM_OK := ["inicio", "auto_ok"]
 const CONVITE_S := 120.0
 const ESPERA_ARDUINO_S := 25.0
 const JANELA_MAX_S := 90.0
 const DICAS := {
-	"arduino": "1/4  ARDUINO: MARQUE \"USAR POR PADRÃO\" (SEMPRE) E ESCOLHA OK\nFICA SALVO: O ARDUINO NUNCA MAIS PERGUNTA, NEM DEPOIS DE DESLIGAR",
-	"arduino_conectar": "1/4  ARDUINO: CONECTE O CABO USB DO ARDUINO NA TV BOX AGORA\n(NA JANELA QUE APARECER MARQUE \"USAR POR PADRÃO\" E OK)",
-	"sobrepor": "2/4  LIGUE \"PERMITIR SOBREPOR A OUTROS APPS\" PARA O DRAGON BOWLING\nE APERTE VOLTAR: ASSIM O JOGO ABRE SOZINHO TODA VEZ QUE A TV BOX LIGA",
-	"inicio": "3/4  TELA INICIAL - APERTE OK NO CONTROLE\nNA JANELA ESCOLHA DRAGON BOWLING E TOQUE EM SEMPRE.\nABRIU A PÁGINA DE OUTRO APP? TOQUE EM \"LIMPAR PADRÕES\",\nAPERTE HOME E ESCOLHA DRAGON BOWLING > SEMPRE",
-	"auto_ok": "4/4  ABRIR AO LIGAR - APERTE OK NO CONTROLE\nNA TELA DO ANDROID LIGUE\n\"DRAGON BOWLING: ABRIR AO LIGAR E ARDUINO\",\nCONFIRME (OK / PERMITIR) E APERTE VOLTAR",
+	"arduino": "4/4  ARDUINO (MODO FICHAS): MARQUE \"USAR POR PADRÃO\" (SEMPRE) E ESCOLHA OK\n(O OK NÃO RESPONDE? USE AS SETAS DO CONTROLE ATÉ O OK)\nFICA SALVO: O ARDUINO NUNCA MAIS PERGUNTA, NEM DEPOIS DE DESLIGAR",
+	"arduino_conectar": "4/4  ARDUINO (MODO FICHAS): CONECTE O CABO USB DO ARDUINO NA TV BOX\n(NA JANELA QUE APARECER MARQUE \"USAR POR PADRÃO\" E OK)",
+	"sobrepor": "1/4  LIGUE \"PERMITIR SOBREPOR A OUTROS APPS\" PARA O DRAGON BOWLING\nE APERTE VOLTAR: ASSIM O JOGO ABRE SOZINHO TODA VEZ QUE A TV BOX LIGA",
+	"inicio": "2/4  TELA INICIAL - APERTE OK NO CONTROLE\nNA JANELA ESCOLHA DRAGON BOWLING E TOQUE EM SEMPRE.\nABRIU A PÁGINA DE OUTRO APP? TOQUE EM \"LIMPAR PADRÕES\",\nAPERTE HOME E ESCOLHA DRAGON BOWLING > SEMPRE",
+	"auto_ok": "3/4  ABRIR AO LIGAR - APERTE OK NO CONTROLE\nNA TELA DO ANDROID LIGUE\n\"DRAGON BOWLING: ABRIR AO LIGAR E ARDUINO\",\nCONFIRME (OK / PERMITIR) E APERTE VOLTAR",
 }
 
 ## quem mostra os avisos na tela (a Trava: aviso_android(texto))
@@ -190,7 +192,8 @@ func _proximo() -> void:
 static func _precisa_com(p: String, plugin: Object) -> bool:
 	match p:
 		"arduino":
-			return ArduinoBridge.tem_plugin() and not ArduinoBridge.connected
+			# só no modo fichas: no modo livre a Zero Delay basta
+			return not Ajustes.modo_livre() and ArduinoBridge.tem_plugin() and not ArduinoBridge.connected
 		"sobrepor":
 			return plugin != null and plugin.has_method("falta_ao_ligar") \
 				and "sobrepor" in str(plugin.call("falta_ao_ligar"))
