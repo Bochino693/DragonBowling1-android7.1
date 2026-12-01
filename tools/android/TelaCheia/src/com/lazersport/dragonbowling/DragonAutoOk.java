@@ -126,9 +126,14 @@ public class DragonAutoOk extends AccessibilityService {
 	@Override
 	protected void onServiceConnected() {
 		super.onServiceConnected();
-		// a TV acabou de ligar (ou o serviço foi ligado agora): o jogo abre
-		h.postDelayed(trazerAoLigar, 2500);
-		h.postDelayed(trazerAoLigar, 8000);
+		// a TV acabou de ligar (ou o serviço foi ligado agora): o jogo abre.
+		// O Android liga os serviços de acessibilidade a cada vez que a TV
+		// liga, mesmo nas TV Boxes que não avisam "ligou" aos apps (o aviso
+		// de "ligou" e os apps de auto start ficam mudos nelas): este é o
+		// caminho que sempre funciona. TV Box lenta: insiste até 45 s.
+		for (long ms : new long[] {2500, 8000, 15000, 25000, 45000}) {
+			h.postDelayed(trazerAoLigar, ms);
+		}
 		// a janela do USB pode já estar aberta (ou abrir enquanto a TV e o
 		// Arduino ligam) - só confere quando o jogo NÃO está na frente
 		vigiar(60000);
