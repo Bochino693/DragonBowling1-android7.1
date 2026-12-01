@@ -1,4 +1,4 @@
-DRAGON BOWLING - TV BOX MALI-450 (ANDROID 7.1) - BUILD 19
+DRAGON BOWLING - TV BOX MALI-450 (ANDROID 7.1) - BUILD 20
 =========================================================
 
 PARA QUAL MAQUINA E ESTA VERSAO
@@ -13,6 +13,61 @@ jogo da Pro Ultra 2.1.7 (arte do Dragon) no Godot 3.6.3 - abertura, menu,
 1 ou 2 jogadores, pista, bola, pinos, placar, mapa dos pinos,
 STRIKE/ACERTO/PRA FORA, tela final, recorde, modo demo, configuracao dos
 botoes da Zero Delay e sons.
+
+O QUE A BUILD 20 TRAZ: A TECNOLOGIA DO STRIKE KIDS (ARDUINO, FICHAS E TRAVA)
+-------------------------------------------------------------------------
+O Dragon Bowling passa a usar o MESMO sistema do Strike Kids (repositorio
+beta): o mesmo Arduino, com o mesmo firmware e a mesma montagem - o Arduino
+gravado para um jogo serve no outro. A unica diferenca: aqui nao tem
+camera. Desenho da montagem e passo a passo: pasta arduino\ (LEIA-ME.txt;
+arduino\1_RELE_principal\ligacao_arduino_rele.pdf).
+1. A TRAVA (CANCELA) DAS BOLAS E AS FICHAS:
+     MODO LIVRE (de fabrica): sem ficha e sem trava - a cancela fica sempre
+       aberta.
+     MODO FICHAS: sem ficha a cancela fica FECHADA e a tela pede INSIRA
+       FICHA; a ficha (moedeiro no Arduino) ABRE a cancela e a bola desce;
+       fica aberta a partida inteira; no fim FECHA (com ficha sobrando,
+       continua aberta); credito parado sem ninguem jogar: FECHA depois de
+       "Fechar a trava sem jogar" (3 min) e outra ficha, o START ou a bola
+       abrem de novo. 1 ficha = 1 jogador; com 2 fichas o 2o START (ou
+       outra bola) escolhe 2 PLAYERS. Ligar a maquina nao mexe na trava.
+2. A BOLA E O START: a bola rolada no menu, na demo ou na tela final (os 5
+   sensores da pista, pelo Arduino) faz o mesmo que o botao START. Na
+   partida, cada sensor e a jogada da sua faixa (S1 = esquerda ... S5 =
+   direita), igual aos botoes da Zero Delay, que continuam valendo.
+3. MENU DO OPERADOR (botao de CONFIGURACAO do Arduino, ou o SELECT da Zero
+   Delay, na abertura, no menu ou na demo - nunca no meio da partida):
+     Modo livre (sem ficha e sem trava) ... SIM ou NAO
+     Fichas por jogador ................... 1 a 5
+     Fechar a trava sem jogar (min) ....... 0 a 30 (0 = nunca)
+     > ZERAR CREDITOS
+     > TESTE DOS SENSORES (ao vivo, com o START e o moedeiro)
+     > CALIBRAR SENSORES (pista vazia)       Sensores invertidos
+     > TESTE DA PORTA (C/START abre e fecha; Z/B acerta)   Porta invertida
+     Porta: tempo do motor / fim de curso (so com o Arduino da ponte H)
+     > CONFIGURAR BOTOES DA PLACA (a tela de antes, um botao por vez)
+     > INSTALACAO   > ARDUINO AUTOMATICO   > SAIR PARA A TELA DA TV
+     > RESTAURAR PADRAO DE FABRICA   > VOLTAR AO JOGO
+   Navegacao: X sobe, V desce, Z diminui, B aumenta, C ou START escolhe,
+   CONFIGURACAO volta; pelo controle remoto: setas, OK e VOLTAR. Um botao da
+   placa ainda sem funcao abre direto a tela de configurar os botoes. Sem
+   ninguem mexer por 2 min, volta sozinho ao jogo.
+4. A PERMISSAO DO ARDUINO, DO JEITO DO STRIKE KIDS (o que funciona na TV
+   Box): na 1a vez que o jogo abre aparece "PRIMEIRA INSTALACAO: aperte OK
+   no controle remoto". Com o OK, a TV pergunta do Arduino: marque "USAR
+   POR PADRAO" (Sempre) e OK - fica salvo, e a permissao vale depois de
+   desligar (o Arduino que ja esta ligado quando a TV liga tambem). Sem
+   ninguem apertar OK em 2 min o convite some (e o jogo pede a janela uma
+   vez, sozinho, no menu). TV que pergunta toda vez que liga (sem a caixa
+   "Sempre"): o ARDUINO AUTOMATICO - um servico de acessibilidade do jogo
+   ("Dragon Bowling: abrir ao ligar e Arduino") aperta OK sozinho e abre o
+   jogo ao ligar. O PREPARAR_TV.bat e o proprio jogo (pelo adb da TV, com
+   a Depuracao USB ligada) ligam o servico; a mao: menu do operador >
+   ARDUINO AUTOMATICO. Abrir a serial nao reinicia o Arduino (a trava nao
+   estala), e as fichas postas com a TV ainda ligando nao se perdem.
+5. SEM ARDUINO O JOGO CONTINUA IGUAL: so com a Zero Delay, no modo livre,
+   nada muda (a faixa de fichas nem aparece). Teste no PC com um Arduino de
+   mentira: godot3 --path . -s res://.teste/arduino.gd (precisa de tela).
 
 COMO GERAR E INSTALAR
 ---------------------
@@ -193,7 +248,8 @@ SAIR PARA A TELA DA TV (operador): HOME 5 vezes seguidas; um HOME volta.
 O JOGO NAO SOME: so instala na MEMORIA INTERNA da TV (nunca num pendrive
 ou cartao formatado como memoria da TV) e o Android nao deixa move-lo. Se
 o Google Play Protect perguntar sobre o jogo, escolha manter/instalar.
-O jogo nao pede permissao nenhuma (a Zero Delay e um controle comum).
+Permissoes: so a do Arduino no USB (uma vez, "Usar por padrao" - ver a
+build 20); a Zero Delay e um controle comum e nao pede nada.
 
 O QUE A BUILD 11 TRAZ (MALI-450: LISO, SEM ENGASGO, SEM QUEBRAR)
 ----------------------------------------------------------------
@@ -268,7 +324,9 @@ jogadas extremas, SELECT = CONFIGURACAO. No modo teclado: STR = 1/Espaco,
 Quadrado = A, X = S, Bolinha = D, Triangulo = F, R1 = G, SELECT = 5.
 Cada tecla tem a sua faixa de pinos (Z: 7 | X: 2, 4, 8 | C: 1, 5 | V: 3, 6,
 9 | B/R1/R2: 10); faixa vazia = "PRA FORA!".
-CONFIGURACAO: SO O SELECT. Na abertura, no menu ou na demo, o SELECT abre a
+CONFIGURACAO: SO O SELECT (e o botao de configuracao do Arduino). Na
+abertura, no menu ou na demo, o SELECT abre o MENU DO OPERADOR (build 20);
+nele, "> CONFIGURAR BOTOES DA PLACA" abre a
 tela de configurar os botoes; o SELECT de novo la dentro FECHA sem mudar
 nada (e sem ninguem apertar nada por 20 s, ela fecha sozinha). Se algum
 botao cair na funcao errada: abra com o SELECT e aperte na ordem pedida
@@ -317,6 +375,8 @@ PARA QUEM MEXE NO PROJETO
 
 HISTORICO (BUILDS ANTERIORES)
 -----------------------------
+Build 19: o guarda - o jogo volta sozinho ao ligar a TV pelo controle e se
+  sair da tela.
 Build 10: jogada so com os pinos montados (a bola do fim do round nao vira
   a 1a jogada do round seguinte); tela sempre ligada; o jogo nunca fica sem
   tela.

@@ -4006,7 +4006,17 @@ func iniciar_jogo(mostrar_banner_inicial: bool = true) -> void:
 
 
 
+## A pista está rodando dentro da DEMONSTRAÇÃO (o pai é o piloto, demo.gd)?
+## Nela quem ouve os botões e os sensores é o piloto: o SELECT abre o menu
+## do operador e o START / a bola começam uma partida de verdade.
+func _na_demonstracao() -> bool:
+	var pai := get_parent()
+	return pai != null and pai.has_method("encerrar_demo")
+
+
 func _input(event: InputEvent) -> void:
+	if _na_demonstracao():
+		return
 	# SELECT (CONFIGURAÇÃO) NA PARTIDA NÃO FAZ NADA: trocar de cena aqui
 	# jogava fora uma partida paga. A configuração abre pelo SELECT na
 	# abertura, no menu e na demo. (eh_config nunca é verdade para um botão
@@ -4015,7 +4025,8 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if modal_inatividade_ativo:
-		if ArcadeControls.eh_start(event):
+		# (a bola rolada também responde ao "tem alguém aí?")
+		if ArcadeControls.eh_start(event) or ArcadeControls.tecla_jogada(event) != "":
 			fechar_modal_inatividade()
 			get_viewport().set_input_as_handled()
 		return
@@ -4032,7 +4043,10 @@ func _input(event: InputEvent) -> void:
 			return
 
 		if _evento_acionou_restart(event):
-			if not reinicio_com_credito_em_andamento:
+			# MODO FICHAS: jogar de novo só com ficha (a tela pede INSIRA FICHA)
+			if not Ajustes.pode_comecar():
+				Trava.pedir_ficha()
+			elif not reinicio_com_credito_em_andamento:
 				reinicio_com_credito_em_andamento = true
 				call_deferred("_reiniciar_com_credito")
 		return
@@ -4053,8 +4067,11 @@ func _input(event: InputEvent) -> void:
 		executar_jogada_por_tecla(tecla_jogada)
 
 
+## Na tela final o START começa outra partida — e a BOLA também (a bola é o
+## START, como no Strike Kids: no modo livre sempre; no modo fichas depois
+## da ficha, que abre a trava e solta a bola).
 func _evento_acionou_restart(event: InputEvent) -> bool:
-	return ArcadeControls.eh_start(event)
+	return ArcadeControls.eh_start(event) or ArcadeControls.tecla_jogada(event) != ""
 
 
 func _aplicar_fonte_painel(lbl: Label, tamanho: int, cor: Color, outline: int = 4) -> void:
@@ -5594,6 +5611,10 @@ func avancar_round() -> void:
 
 func finalizar_jogo() -> void:
 	var _g3_estado = null
+	# FIM DA PARTIDA: no modo fichas a trava das bolas FECHA (a não ser que
+	# sobre ficha); no modo livre fica aberta. Na demonstração não é partida.
+	if not _na_demonstracao():
+		Trava.fim_da_partida()
 	jogo_finalizado = true
 	aceitando_input = false
 	jogando_trajeto = false
@@ -6745,7 +6766,10 @@ func _reiniciar_com_credito() -> void:
 		_g3_estado = yield(_g3_estado, "completed")
 
 	# ── Preserva o modo da partida anterior ──────────────────────────────────
-	var modo_anterior: int = quantidade_jogadores
+	# (modo fichas: no máximo os jogadores que as fichas pagam; as fichas são
+	# gastas e a trava fica aberta até o fim)
+	var modo_anterior: int = int(clamp(quantidade_jogadores, 1, max(1, Trava.jogadores_pagos())))
+	Trava.comecar_partida(modo_anterior)
 	if has_node("/root/GameConfig"):
 		get_node("/root/GameConfig").jogadores = modo_anterior
 

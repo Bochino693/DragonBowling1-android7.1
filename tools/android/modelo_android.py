@@ -16,13 +16,25 @@ Dragon Bowling da TV Box - o mesmo que a Build 10 montava com o Gradle:
   - o jogo SÓ na memória interna (installLocation internalOnly): nunca vai
     para um pendrive ou cartão, de onde sumiria.
 
-Sem plugin. Quatro permissões, que o Android não pergunta na instalação: a
+  - O ARDUINO DA MÁQUINA NO USB (a mesma tecnologia do Strike Kids: sensores
+    da pista, moedeiro e a trava/cancela das bolas): o plugin v1 DragonSerial
+    (meta-data "org.godotengine.plugin.v1.DragonSerial"; as classes vão no
+    mesmo classes2.dex), o USB "host" (não obrigatório) e a atividade de
+    encaixe DragonArduinoAtivo com o filtro dos Arduinos
+    (tools/android/res/xml/dragon_usb_arduino.xml): a janela do Android
+    mostra "Usar por padrão" e a permissão fica guardada. E o serviço de
+    acessibilidade DragonAutoOk ("Dragon Bowling: abrir ao ligar e Arduino",
+    num processo só dele): nas TVs sem a caixa "Sempre" aperta OK sozinho na
+    janela do USB a cada vez que a TV liga, e abre o jogo ao ligar.
+
+Um plugin (o do Arduino; nenhuma permissão a mais: o USB não tem permissão
+de manifesto). Quatro permissões, que o Android não pergunta na instalação: a
 WAKE_LOCK (acender a tela da TV ao ligar), a INTERNET (só para falar com o
 adb da própria TV: o jogo se prepara sozinho),
 a RECEIVE_BOOT_COMPLETED (dada sozinha) e a SYSTEM_ALERT_WINDOW ("Sobrepor a
 outros apps": no Android 10+ é o que deixa o aviso de "ligou" abrir o
 jogo; o PREPARAR_TV.bat permite pelo adb - o jogo nunca abre essa tela).
-O jogo usa só a placa Zero Delay.
+O jogo usa a placa Zero Delay e/ou o Arduino da máquina.
 
     python3 -I tools/android/modelo_android.py <android_release.apk oficial> <apktool.jar>
 
@@ -57,6 +69,12 @@ PERMISSAO_ACENDER = "android.permission.WAKE_LOCK"
 PERMISSAO_GUARDA = "android.permission.FOREGROUND_SERVICE"
 PERMISSAO_GUARDA_TIPO = "android.permission.FOREGROUND_SERVICE_SPECIAL_USE"
 GUARDA = "com.lazersport.dragonbowling.DragonSempre"
+# o Arduino da máquina (plugin v1 do Godot 3.6.3) e a tela de encaixe dele
+SERIAL = "com.lazersport.dragonbowling.DragonSerial"
+ARDUINO = "com.lazersport.dragonbowling.DragonArduinoAtivo"
+FILTRO_USB = os.path.join(AQUI, "res", "xml", "dragon_usb_arduino.xml")
+AUTO_OK = "com.lazersport.dragonbowling.DragonAutoOk"
+XML_AUTO_OK = os.path.join(AQUI, "res", "xml", "dragon_auto_ok.xml")
 
 
 def trocar_uma(texto, velho, novo, nome):
@@ -77,6 +95,7 @@ def injetar(manifesto):
     s = trocar_uma(s, gl, gl + '''
     <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
     <uses-feature android:name="android.software.leanback" android:required="false"/>
+    <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
     <uses-permission android:name="%s"/>
     <uses-permission android:name="%s"/>
     <uses-permission android:name="%s"/>
@@ -117,7 +136,20 @@ def injetar(manifesto):
         <service android:exported="false" android:foregroundServiceType="specialUse" android:name="%s">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="quiosque: mantem o jogo da maquina de arcade na tela da TV"/>
         </service>
-    </application>''' % (INICIO, LIGOU, GUARDA), "fim do application")
+        <activity android:directBootAware="true" android:excludeFromRecents="true" android:exported="true" android:name="%s" android:noHistory="true" android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"/>
+            </intent-filter>
+            <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" android:resource="@xml/dragon_usb_arduino"/>
+        </activity>
+        <service android:exported="true" android:label="Dragon Bowling: abrir ao ligar e Arduino" android:name="%s" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:process=":auto">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService"/>
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/dragon_auto_ok"/>
+        </service>
+        <meta-data android:name="org.godotengine.plugin.v1.DragonSerial" android:value="%s"/>
+    </application>''' % (INICIO, LIGOU, GUARDA, ARDUINO, AUTO_OK, SERIAL), "fim do application")
     open(manifesto, "w", encoding="utf-8").write(s)
 
 
@@ -157,6 +189,8 @@ def main():
     oficial, apktool = sys.argv[1], sys.argv[2]
     dex = os.path.join(AQUI, "TelaCheia", "classes2.dex")
     assert os.path.exists(dex), "falta %s (rode tools/android/TelaCheia/construir.sh)" % dex
+    assert os.path.exists(FILTRO_USB), "falta %s" % FILTRO_USB
+    assert os.path.exists(XML_AUTO_OK), "falta %s" % XML_AUTO_OK
     t = tempfile.mkdtemp(prefix="modelo_android_")
     try:
         def apk(*args):
@@ -179,6 +213,10 @@ def main():
             if not os.listdir(os.path.join(dec, "res", d)):
                 os.rmdir(os.path.join(dec, "res", d))
         injetar(os.path.join(dec, "AndroidManifest.xml"))
+        # o filtro dos Arduinos (a atividade de encaixe: "Usar por padrão")
+        os.makedirs(os.path.join(dec, "res", "xml"), exist_ok=True)
+        shutil.copy(FILTRO_USB, os.path.join(dec, "res", "xml"))
+        shutil.copy(XML_AUTO_OK, os.path.join(dec, "res", "xml"))
         tema_de_tela_cheia(dec)
         shutil.copy(dex, dec)
         montado = os.path.join(t, "modelo.apk")

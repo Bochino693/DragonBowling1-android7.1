@@ -1,6 +1,9 @@
 extends Node
 
-## OS COMANDOS DO JOGO VÊM DA PLACA ZERO DELAY.
+## OS COMANDOS DO JOGO VÊM DA PLACA ZERO DELAY E/OU DO ARDUINO DA MÁQUINA.
+## (Os 5 sensores da pista, o botão de configuração, o START e a ficha
+## ligados no Arduino chegam como as mesmas ações — ver ArduinoBridge. É a
+## mesma tecnologia do Strike Kids.)
 ##
 ## Sem mapeamento gravado, vale o Input Map do projeto: as teclas da Zero
 ## Delay no modo teclado (1/Espaço = STR, A = quadrado, S = X, D = bolinha,
@@ -15,9 +18,11 @@ extends Node
 ##   BOLINHA ...... strike (centro)
 ##   TRIÂNGULO .... meio direito
 ##   R1 e R2 ...... jogadas extremas
-##   SELECT ....... CONFIGURAÇÃO — e mais nada abre a configuração
-## A configuração abre pelo SELECT na abertura, no menu e na demo (nunca no
-## meio de uma partida) e, dentro dela, o SELECT fecha sem mudar nada.
+##   SELECT ....... CONFIGURAÇÃO (MENU DO OPERADOR) — e mais nada o abre
+##                  (além do botão de configuração do Arduino, A0)
+## O menu do operador abre pelo SELECT na abertura, no menu e na demo (nunca
+## no meio de uma partida) e, dentro dele, o SELECT volta ao jogo. A tela de
+## CONFIGURAR BOTÕES DA PLACA (um botão de cada vez) é um item desse menu.
 ##
 ## POR QUE O R2 SAIU DA CONFIGURAÇÃO. Até a build 6 o R2 da placa nem
 ## chegava ao jogo (o mapa padrão do Android o descartava). A build 7 passou
@@ -59,7 +64,12 @@ const JOGADAS := {
 	"input_b2": "B",
 }
 
+## A tela de configurar os botões da placa (um item do menu do operador).
 const CENA_CONFIGURACAO := "res://scene/configuracao_tvbox.tscn"
+## O MENU DO OPERADOR: só o script (monta a tela inteira sozinho, sem .tscn).
+const SCRIPT_OPERADOR := "res://scripts/operador.gd"
+## A FICHA (moedeiro no A2 do Arduino). No PC, a tecla 6 (para testar).
+const ACAO_CREDITO := "input_credit"
 const CENA_MENU := "res://scene/Main Menu.tscn"
 const CENA_ABERTURA := "res://scene/abertura.tscn"
 
@@ -94,6 +104,7 @@ func _ready() -> void:
 	if not Input.is_connected("joy_connection_changed", self, "_on_joy_connection_changed"):
 		Input.connect("joy_connection_changed", self, "_on_joy_connection_changed")
 	_desligar_acoes_de_interface()
+	_criar_acao_do_credito()
 	_select_de_fabrica = InputMap.get_action_list("input_teste").duplicate()
 	_carregar()
 	_sem_conflito_na_configuracao()
@@ -108,6 +119,19 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == MainLoop.NOTIFICATION_WM_GO_BACK_REQUEST:
 		print("ArcadeControls: VOLTAR do Android ignorado (o jogo não fecha).")
+
+
+## A FICHA vem do moedeiro ligado no Arduino (A2), que chega como a ação
+## "input_credit". A placa Zero Delay não tem botão de ficha (o SELECT é a
+## configuração). No PC a tecla 6 vale como ficha, para testar o modo fichas.
+func _criar_acao_do_credito() -> void:
+	if not InputMap.has_action(ACAO_CREDITO):
+		InputMap.add_action(ACAO_CREDITO, 0.2)
+	if OS.get_name() != "Android":
+		var ev := InputEventKey.new()
+		ev.scancode = KEY_6
+		if not InputMap.action_has_event(ACAO_CREDITO, ev):
+			InputMap.action_add_event(ACAO_CREDITO, ev)
 
 
 ## R1 QUE NÃO CHEGAVA NO JOGO.
@@ -128,18 +152,39 @@ const MAPA_COMPLETO_ANDROID := "leftx:a0,lefty:a1,rightx:a2,righty:a3,lefttrigge
 
 ## A PORTA ÚNICA DA CONFIGURAÇÃO (abertura, menu e demo): sempre adiada -
 ## nunca no meio de um _input - e atrás da cortina, como as outras trocas
-## de tela.
+## de tela. Abre o MENU DO OPERADOR (como no Strike Kids): testes dos
+## sensores e da trava, modo livre / fichas e, num item dele, a tela de
+## configurar os botões da placa.
 func ir_para_configuracao() -> void:
 	if _indo_para_configuracao:
 		return
 	_indo_para_configuracao = true
-	call_deferred("_ir_para_configuracao_adiado")
+	call_deferred("_ir_para_configuracao_adiado", cena_do_operador())
 
 
-func _ir_para_configuracao_adiado() -> void:
+## A tela de CONFIGURAR BOTÕES DA PLACA (item do menu do operador).
+func ir_para_botoes() -> void:
+	if _indo_para_configuracao:
+		return
+	_indo_para_configuracao = true
+	call_deferred("_ir_para_configuracao_adiado", CENA_CONFIGURACAO)
+
+
+## O menu do operador não tem .tscn: a cena é um Control com o script.
+func cena_do_operador() -> PackedScene:
+	var raiz := Control.new()
+	raiz.name = "Operador"
+	raiz.set_script(load(SCRIPT_OPERADOR))
+	var cena := PackedScene.new()
+	cena.pack(raiz)
+	raiz.free()
+	return cena
+
+
+func _ir_para_configuracao_adiado(cena) -> void:
 	var arvore = get_tree()
 	arvore.paused = false
-	var estado = Cortina.trocar_para(arvore, CENA_CONFIGURACAO)
+	var estado = Cortina.trocar_para(arvore, cena)
 	if estado is GDScriptFunctionState:
 		yield(estado, "completed")
 	_indo_para_configuracao = false
@@ -296,6 +341,10 @@ func texto_de(acao: String) -> String:
 ## sem soltar. Um repique do contato (apertar de novo em menos de
 ## INTERVALO_MINIMO_MS) também não conta.
 func eh_da_placa(event: InputEvent) -> bool:
+	# sensores e botões que vêm do ARDUINO (ArduinoBridge): ele já filtra o
+	# repique e manda um aperto por bola/botão
+	if eh_do_arduino(event):
+		return true
 	if event.is_echo():
 		return false
 	if not (event is InputEventJoypadButton or event is InputEventKey):
@@ -321,9 +370,16 @@ func eh_da_placa(event: InputEvent) -> bool:
 	return valido
 
 
+## O evento veio do Arduino da máquina (sensor da pista, botão, ficha)?
+func eh_do_arduino(event: InputEvent) -> bool:
+	return event is InputEventAction and event.has_meta("arduino")
+
+
 ## A tecla/botão apertado não faz nada no jogo (serve para avisar o
 ## operador de que a configuração precisa ser feita).
 func sem_funcao(event: InputEvent) -> bool:
+	if eh_do_arduino(event) or event.is_action(ACAO_CREDITO):
+		return false
 	if not eh_da_placa(event) or not event.is_pressed():
 		return false
 	for item in SEQUENCIA:
@@ -347,6 +403,11 @@ func eh_config(event: InputEvent) -> bool:
 		if event.is_action(acao):
 			return false
 	return true
+
+
+## A FICHA (moedeiro do Arduino; no PC, a tecla 6).
+func eh_credito(event: InputEvent) -> bool:
+	return eh_da_placa(event) and event.is_action_pressed(ACAO_CREDITO)
 
 
 func tecla_jogada(event: InputEvent) -> String:
@@ -386,7 +447,7 @@ func eh_atividade(event: InputEvent) -> bool:
 ## direto para a configuração (menu e demo tratam o SELECT neles; a partida
 ## ignora). Nenhum outro botão abre a configuração — nem segurar botão.
 func _input(event: InputEvent) -> void:
-	if not (event is InputEventJoypadButton or event is InputEventKey):
+	if not (event is InputEventJoypadButton or event is InputEventKey or eh_do_arduino(event)):
 		return
 	if event.is_echo():
 		return

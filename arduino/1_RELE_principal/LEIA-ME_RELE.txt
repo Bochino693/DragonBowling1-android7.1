@@ -1,0 +1,342 @@
+DRAGON BOWLING - ARDUINO VERSAO 1: RELE (A PRINCIPAL)
+======================================================
+(O MESMO Arduino do Strike Kids: mesmo firmware, mesma montagem. O
+Arduino gravado para um jogo serve no outro, sem regravar. No Monitor
+Serial ele se apresenta como STRIKE_KIDS - e assim mesmo.)
+
+Pasta arduino/1_RELE_principal/:
+  strike_kids_rele/strike_kids_rele.ino   o codigo para gravar no Arduino
+  ligacao_arduino_rele.pdf                o desenho da montagem (A3, imprima)
+  ligacao_arduino_rele.png / .svg         o mesmo desenho em imagem
+  ligacao_sensor_cancela.pdf / .png       o SENSOR DA CANCELA (firmware 17)
+  LEIA-ME_RELE.txt                        este passo a passo
+
+
+1. PARA QUE SERVE
+-----------------
+A porta (trava) das bolas e acionada por um RELE: o Arduino liga e desliga
+o rele, e o contato do rele liga a TRAVA SOLENOIDE 12 V (ou um ELETROIMA)
+na fonte de 12 V. Junto com o rele (ou no lugar dele) pode ir um SERVO.
+E a montagem da PRIMEIRA VERSAO da maquina - SEM ponte H.
+
+Use esta versao se a porta das bolas tem:
+  - trava solenoide 12 V (fechadura eletrica), ou
+  - eletroima 12 V que segura a porta fechada, ou
+  - servo motor (MG996R e parecidos), ou
+  - nenhuma trava (maquina so no modo livre).
+Porta aberta e fechada por MOTOR DC ou ATUADOR LINEAR: use a 2_PONTE_H.
+
+
+2. LISTA DE PECAS
+-----------------
+Obrigatorio:
+  - 1 Arduino Nano (original ou clone CH340) - ou Uno, Pro Mini 5 V, Mega
+  - 1 cabo USB do Arduino ate a TV Box (dados + alimenta o Arduino)
+  - 5 sensores da pista: optico/infravermelho com saida NPN, chave ou
+    micro-switch
+  - 1 modulo rele 5 V de 1 canal (SRD-05VDC; pinos IN, VCC, GND e o borne
+    NO / COM / NC)
+  - 1 trava solenoide 12 V (fechadura eletrica) OU 1 eletroima 12 V
+  - 1 diodo 1N4007 (protege o rele e o Arduino do pico da bobina da trava)
+  - 1 sensor infravermelho HW-201 (3 pinos: VCC, GND, OUT) - o SENSOR DA
+    CANCELA: confere a cancela quando o credito muda (firmware 17)
+  - 1 fonte 12 V, 2 A ou mais (trava + moedeiro)
+  - 1 botao CONFIGURACAO (entra e sai do menu do operador)
+Opcional:
+  - servo MG996R (ou parecido) + 1 fonte 5-6 V so para ele
+  - botao START (na maquina sem botoes a BOLA e o START; o START da placa
+    Zero Delay tambem vale)
+  - moedeiro CH-926 (ou parecido) - so no MODO FICHAS
+  - fita de LED WS2812 (60 LEDs) + fonte 5 V propria (3,6 A) + resistor de
+    330 ohm + capacitor de 1000 uF
+  - bornes, fios, termo-retratil
+
+
+3. LIGACAO PINO A PINO (Nano / Uno / Pro Mini; Mega: servo no D11)
+-------------------------------------------------------------------
+  PINO  LIGA EM                                   OBS
+  ----  ----------------------------------------  ------------------------
+  D2    sinal do sensor S1 (ESQUERDA)             olhando da crianca
+  D3    sinal do sensor S2 (meio-esquerda)          para os pinos
+  D4    sinal do sensor S3 (CENTRO)
+  D5    sinal do sensor S4 (meio-direita)
+  D7    sinal do sensor S5 (DIREITA)
+  D6    DIN da fita de LED (330 ohm no caminho)   opcional
+  D8    IN do modulo rele                         A TRAVA
+  D9    sinal do servo (fio laranja/amarelo)      opcional
+  D13   LED da placa (pisca a cada sensor/botao)  ja vem na placa
+  A0    botao CONFIGURACAO (o outro fio no GND)
+  A1    botao START (o outro fio no GND)          opcional
+  A2    COIN do moedeiro                          opcional (modo fichas)
+  A4    OUT do sensor da cancela (HW-201)         firmware 17
+  5V    VCC do modulo rele e do sensor da cancela; + dos sensores de 5 V
+  GND   GND de TUDO: rele, sensores, botoes, moedeiro, fontes, servo
+  D10, D11, D12 e A3 ficam LIVRES (sao da ponte H na outra versao).
+
+Sensores: o sinal no pino e o - no GND (o pino ja tem pull-up). Cores
+comuns: marrom = +, azul = -, preto = sinal. Sensor de 12 V: o + na fonte
+de 12 V, o - no GND comum e SO o preto no pino. Sempre saida NPN - NUNCA
+PNP (o PNP manda 12 V no pino e queima o Arduino).
+Moedeiro: COIN no A2, GND no GND, DC12V na fonte de 12 V, COUNTER solto.
+NA ou NF, os dois funcionam (1 pulso = 1 ficha, as fichas somam). So o
+PULSO CERTO conta (firmware 11): 15 a 250 ms - o CH-926 manda 30, 50 ou
+100 ms (chave FAST/MEDIUM/SLOW), todos valem. Fio preso no GND, GND
+encostado e segurado ou tranco no fio nao viram ficha. Se ele manda 12 V
+no COIN, use um optoacoplador.
+
+
+4. A TRAVA PELO RELE (DE PULSO - O PADRAO DESTA VERSAO)
+------------------------------------------------------
+O rele da UM PULSO (200 ms) na entrada do comando da porta, e cada pulso
+TROCA a porta de posicao: um pulso abre, o proximo pulso fecha (comando de
+porta / trava que alterna a cada toque - RELE_PULSO 1).
+
+      COM do rele  ------------>  um fio da entrada de comando da porta
+      NO do rele   ------------>  o outro fio da entrada (o "botao")
+      NC do rele: solto
+
+O SENSOR DA CANCELA (firmware 17): O CREDITO MANDA, O SENSOR SO CONFERE
+  Um sensor infravermelho HW-201 preso onde a cancela FECHADA passa bem
+  na frente dele (2 a 10 cm; aberta, ela sai da frente). Desenho:
+  ligacao_sensor_cancela.pdf (e no desenho completo, embaixo do Nano).
+      VCC do sensor  ------------>  5V do Arduino
+      GND do sensor  ------------>  GND do Arduino
+      OUT do sensor  ------------>  A4 do Arduino
+  - Cancela FECHADA: na frente do sensor, LED "sinal" ACESO, OUT = 0.
+    Cancela ABERTA: fora da frente, LED APAGADO, OUT = 1.
+    Gire o parafusinho azul do sensor ate ficar assim (uma vez).
+  - O CREDITO MANDA: tem credito -> ABERTA; nao tem -> FECHADA (modo
+    livre: sempre ABERTA). O sensor so e olhado numa CONFERENCIA: quando
+    o credito muda (entrou ficha, acabou a partida, o jogo sumiu 30 s) e
+    no primeiro pedido do jogo depois de ligar. Na conferencia: a cancela
+    ja esta onde o credito manda -> nada; esta ao contrario -> 1 pulso.
+  - FORA DA CONFERENCIA O SENSOR NAO MEXE EM NADA: mao, bola ou sujeira na
+    frente do feixe nao abre nem fecha a cancela (firmware 16 abria e
+    fechava - corrigido no 17).
+  - Desligaram jogando: ao ligar, 0 credito -> a conferencia ve a cancela
+    aberta e 1 pulso fecha. A cancela mudou sozinha no meio do jogo: fica
+    assim ate o proximo credito (ou o ACERTAR do TESTE DA PORTA, que
+    confere na hora).
+  - Ao ligar, o Arduino NAO pulsa: le o sensor e espera o pedido do jogo
+    (na tela inicial).
+  - Pulsou e a cancela nao chegou em 2,5 s (PORTA_TEMPO_MOVER_MS): mais 1
+    pulso. Nem assim: para e avisa AVISO:PORTA_TRAVOU (no maximo 2
+    pulsos seguidos - PORTA_TENTATIVAS 2). O proximo pedido do jogo
+    (abre/fecha) tenta de novo.
+  - O Arduino responde PORTA:ABERTA / PORTA:FECHADA quando a conferencia
+    acaba (a cancela onde o credito manda). INFO? mostra o sensor ao vivo.
+  - Menu do operador: "Porta invertida" = NAO (quem diz e o sensor).
+  - Sem o sensor: USAR_SENSOR_TRAVA 0 (o Arduino volta a lembrar pela
+    EEPROM, como no firmware 15). LED aceso com a cancela ABERTA:
+    SENSOR_TRAVA_FECHADA_LOW 0.
+
+O QUE O ARDUINO GARANTE (firmware 5):
+  - AO LIGAR O ARDUINO O RELE NAO MEXE - nem na tomada, nem quando o jogo
+    abre o USB (o Uno/Nano reinicia nessa hora). A ultima posicao da porta
+    fica guardada no Arduino (EEPROM).
+  - UM PULSO POR MUDANCA, NUNCA EM SEQUENCIA: pedido igual a posicao de
+    agora nao pulsa; abre e fecha chegando juntos se anulam; entre dois
+    pulsos ha sempre 1 s de descanso (a porta termina de andar).
+  - Quem decide e o jogo:
+      MODO LIVRE ............ porta SEMPRE ABERTA
+      MODO FICHAS, sem credito ... FECHADA
+      entrou credito ........ 1 pulso: ABRE (fica aberta a partida toda)
+      fim da partida ........ 1 pulso: FECHA (se nao sobrou credito)
+      credito parado ........ 1 pulso: FECHA depois de "Fechar a trava sem
+                              jogar" (menu, 3 min de fabrica); outra ficha
+                              ou o START abrem de novo (o credito fica)
+  - TV Box desligada ou cabo solto com a porta aberta: o Arduino fecha
+    sozinho em 30 s (1 pulso) - so depois de o jogo ter falado com ele
+    (ligar o Arduino antes da TV Box nao da pulso).
+  - MODO LIVRE (firmware 7): o jogo avisa o modo (MODO:LIVRE / MODO:FICHAS);
+    no modo livre a porta fica sempre aberta - o vigia nunca fecha, nem
+    com a TV em espera.
+  - SO O JOGO MANDA (firmware 6): o Arduino so obedece aos comandos do
+    jogo escritos certinho. O que mais chegar pela serial - a TV Box
+    ligando e testando a porta USB (comandos "AT" de modem), ruido, eco -
+    e ignorado: nao da pulso e nao liga o vigia. (No firmware 5 isso fazia
+    o rele pulsar enquanto a TV Box iniciava.)
+  - O RELE DESLIGADO DESDE O PRIMEIRO INSTANTE: o programa desliga o rele
+    antes de tudo. So o BOOTLOADER do Arduino (1 a 2 s, logo que ele liga
+    ou quando a TV Box abre a porta USB e ele reinicia) vem antes, com o
+    pino D8 solto. Se o seu modulo liga sozinho com o pino solto, ponha UM
+    RESISTOR DE 10k entre o IN e o VCC do modulo (modulo que liga com LOW,
+    o comum) - ou entre o IN e o GND (modulo que liga com HIGH). Com ele o
+    rele fica desligado ate com o Arduino desligado ou reiniciando.
+    Alimente o modulo rele pelo 5V do proprio Arduino (nao por outra
+    fonte): com o Arduino sem energia e o modulo ligado em outra fonte, o
+    pino do Arduino puxa o IN para baixo e o rele LIGA.
+  - (SEM o sensor) Na PRIMEIRA GRAVACAO deixe a porta FECHADA (o Arduino
+    comeca contando "fechada"). Se um dia a porta ficar ao contrario do que o jogo mostra
+    (alguem mexeu com a mao): menu > TESTE DA PORTA > Z ou B (ACERTAR).
+
+OUTRA TRAVA (solenoide / eletroima que fica LIGADO com a porta aberta):
+  troque RELE_PULSO 1 para RELE_PULSO 0 no .ino e ligue assim:
+      + da fonte 12 V  ------------>  COM do rele
+      NO do rele       ------------>  + da trava
+      - da trava       ------------>  - da fonte 12 V (e no GND do Arduino)
+      diodo 1N4007 entre os 2 fios da trava, a FAIXA no +
+  - O rele LIGA com a porta ABERTA (RELE_LIGADO_ABERTA 1).
+  - ELETROIMA que segura a porta fechada: ligue no NC no lugar do NO.
+  - Trava solenoide comum ESQUENTA ligada muito tempo: RELE_TEMPO_MAX_S 5.
+  - Modulo rele que liga com HIGH (jumper H/L no H): RELE_LIGA_EM_LOW 0.
+  - A trava NUNCA direto no Arduino: so pelo contato do rele.
+
+
+5. O SERVO (opcional, junto com o rele ou no lugar dele)
+-------------------------------------------------------
+  sinal (laranja/amarelo) -> D9 (Mega: D11)
+  + (vermelho) e - (marrom) -> fonte 5-6 V propria (nunca o 5 V do Arduino)
+  o - dessa fonte tambem no GND do Arduino
+  Angulos: SERVO_FECHADA 0 e SERVO_ABERTA 90 (de 0 a 180). Sem servo:
+  USAR_SERVO 0.
+
+
+6. AJUSTES NO COMECO DO .INO (secao "AJUSTES")
+----------------------------------------------
+  USAR_PONTE_H 0         esta versao (NAO mude; com ponte H use a 2_PONTE_H)
+  USAR_RELE 1            0 = sem rele (o D8 fica livre)
+  USAR_SERVO 0           1 = tem servo no D9
+  USAR_LEDS 1            0 = sem fita de LED (ou sem a biblioteca NeoPixel)
+  NUM_LEDS 60            quantos LEDs tem a fita
+  BRILHO 180             brilho da fita (0 a 255)
+  RELE_LIGA_EM_LOW 1     modulo comum (liga com LOW); 0 = liga com HIGH
+  RELE_PULSO 1           1 = PULSO (cada pulso troca a porta); 0 = NIVEL
+  RELE_PULSO_MS 200      quanto dura cada pulso
+  RELE_DESCANSO_MS 1000  tempo minimo entre dois pulsos
+  RELE_FIRME_MS 150      o pedido fica firme este tempo antes do pulso
+  RELE_LIGADO_ABERTA 1   (so NIVEL) rele ligado com a porta ABERTA
+  RELE_TEMPO_MAX_S 0     (so NIVEL) 0 = sem limite; trava solenoide: 5
+  USAR_SENSOR_TRAVA 1    1 = tem o sensor da cancela no A4; 0 = sem sensor
+  SENSOR_TRAVA_FECHADA_LOW 1  LED aceso (OUT 0) = FECHADA; ao contrario: 0
+  PORTA_TEMPO_MOVER_MS 2500   tempo para a cancela chegar depois do pulso
+  PORTA_TENTATIVAS 2     pulsos seguidos sem ela chegar: para e avisa
+  PORTA_FECHA_SEM_ENERGIA 0   (sem sensor) 0 = a trava guarda a posicao
+  SERVO_FECHADA 0        angulo do servo com a porta fechada
+  SERVO_ABERTA 90        angulo do servo com a porta aberta
+  SERVO_GRAUS_POR_S 240  velocidade do servo
+  SERVO_SOLTA_PARADO 0   1 = o servo para de segurar 1 s depois de chegar
+  SEM_JOGO_FECHA_MS      30000 = o jogo falou e sumiu 30 s: fecha a porta
+  (os PONTE_* e FC_* nao valem nesta versao)
+
+
+7. COMO GRAVAR NO ARDUINO
+-------------------------
+  1. Instale a IDE do Arduino (arduino.cc) no PC.
+  2. Arquivo > Abrir > arduino/1_RELE_principal/strike_kids_rele/
+     strike_kids_rele.ino (deixe o .ino dentro da pasta strike_kids_rele:
+     a IDE exige a pasta com o mesmo nome do arquivo).
+  3. Com a fita de LED: Ferramentas > Gerenciar bibliotecas > procure
+     "Adafruit NeoPixel" > Instalar. Sem a fita: troque USAR_LEDS 1 para
+     USAR_LEDS 0.
+  4. Ferramentas > Placa: "Arduino Nano" (ou Uno / Mega).
+     Nano clone (CH340): Ferramentas > Processador: "ATmega328P (Old
+     Bootloader)". Ferramentas > Porta: a COM do Arduino.
+  5. Carregar (botao da seta ->). "Carregado." = pronto.
+
+
+8. TESTAR SEM O JOGO (Monitor Serial da IDE)
+--------------------------------------------
+Ferramentas > Monitor Serial, 9600 baud, "Nova linha". Ao abrir aparece:
+    OLA:STRIKE_KIDS:17
+(o rele NAO clica ao ligar). Mande (digite e Enter, em MAIUSCULAS ou
+minusculas, exatamente assim - o que for escrito diferente e ignorado):
+    PORTA:ABRE   1 pulso (um clique) e a resposta PORTA:ABERTA
+                 mande de novo: so a resposta, SEM pulso
+    PORTA:FECHA  1 pulso e PORTA:FECHADA
+    PORTA:ACERTA (sem sensor) a porta esta ao contrario: troca so a
+                 lembranca do Arduino (sem pulso). Com o sensor:
+                 CONFERE AGORA (ao contrario do pedido -> 1 pulso)
+    INFO?        INFO:STRIKE_KIDS:17:LEDS=1:SERVO=0:RELE=8:PONTE_H=0:
+                 REPOUSO=HHHHH:PULSO=1:FILA=0:SENSOR_TRAVA=FECHADA
+                 (SENSOR_TRAVA = o que o sensor ve agora)
+                 (PONTE_H=0 = esta versao; PULSO=1 = rele de pulso;
+                 FILA = fichas esperando o jogo)
+    TESTE:1      os sensores ao vivo: SENS:00000 (1 = bola passando)
+    TESTE:0      para
+    CALIBRA      com a pista VAZIA: guarda o "sem bola" de cada sensor
+                 resposta: CAL:OK:HHHHH
+    STRIKE / MENU / OFF   efeitos da fita de LED
+Passe a mao num sensor: aparece S:1 ... S:5. Botoes: CFG e START.
+FICHA (moedeiro): depois de mandar INFO? aparece FICHA a cada pulso; com o
+jogo, a ficha vai numerada (FICHA:0, FICHA:1...) e o Arduino guarda cada
+uma ate o jogo confirmar - ficha posta com a TV Box ligando nao se perde.
+A fila comeca vazia toda vez que o Arduino liga (sem credito fantasma).
+Com a porta aberta e sem nenhum comando por 30 s, ela fecha sozinha
+(AVISO:SEM_JOGO) - e o que acontece se o cabo da TV Box soltar.
+
+
+9. NO JOGO (TV Box)
+-------------------
+  - Cabo USB do Arduino na TV Box e abra o jogo. Na PRIMEIRA vez o jogo
+    mostra "PRIMEIRA INSTALACAO: aperte OK no controle remoto": com o OK
+    a TV pergunta do Arduino - marque "USAR POR PADRAO" (Sempre) e OK.
+    Fica salvo: nunca mais pergunta, nem depois de desligar. (E o mesmo
+    jeito do Strike Kids; aqui so nao tem a camera.) TV que pergunta toda
+    vez que liga (sem a caixa "Sempre"): o PREPARAR_TV.bat liga o ARDUINO
+    AUTOMATICO, que aceita a janela sozinho (menu do operador:
+    "> ARDUINO AUTOMATICO").
+  - Botao CONFIGURACAO (o do Arduino, A0, ou o SELECT da placa Zero
+    Delay) -> MENU DO OPERADOR:
+      > TESTE DOS SENSORES: passe a bola em cada sensor (acende ao vivo)
+      > CALIBRAR SENSORES (pista vazia)
+      > TESTE DA PORTA (trava das bolas): C ou START abre e fecha (1 pulso
+        cada); Z ou B = ACERTAR (a porta de verdade esta ao contrario);
+        CONFIGURACAO sai e a porta volta como estava. Entrar no menu nao
+        mexe na porta.
+      Porta invertida ................ troca aberta e fechada
+      Sensores invertidos ............ esquerda e direita trocadas
+      Modo livre (sem ficha e sem trava) ... SIM ou NAO
+      Fichas por jogador ............. 1 (padrao)
+      Fechar a trava sem jogar (min) . 3 (0 = nunca)
+      > ZERAR CREDITOS ............... apaga os creditos (fichas de teste)
+    ("Porta: tempo do motor" e "Porta: fim de curso" sao so da ponte H:
+    com este Arduino aparecem como "rele: nao usa".)
+  - O QUE O JOGO FAZ COM A TRAVA:
+      MODO LIVRE: sem trava - a porta fica sempre aberta e a BOLA e o
+        START (outra bola logo depois = 2 jogadores).
+      MODO FICHAS: sem ficha a trava fica FECHADA (a tela pede INSIRA
+        FICHA). A FICHA ABRE a trava e a BOLA e o START:
+          1 ficha  = 1 jogador;
+          2 fichas = da para 2: na escolha dos jogadores, o 2o START (ou
+                     outra bola) escolhe 2 PLAYERS.
+        Fim da partida: a trava FECHA (com ficha sobrando, fica aberta).
+        Credito parado sem ninguem jogar: FECHA depois do tempo do menu;
+        outra ficha ou o START abrem de novo. A ficha posta com a TV Box
+        ainda ligando nao se perde (o Arduino guarda e entrega ao jogo).
+
+
+10. PROBLEMAS COMUNS
+--------------------
+  - Nao aparece OLA no Monitor Serial: porta COM errada, velocidade
+    diferente de 9600, ou falta o driver CH340 do Nano clone.
+  - Erro "Adafruit_NeoPixel.h: No such file": instale a biblioteca
+    Adafruit NeoPixel ou ponha USAR_LEDS 0.
+  - Erro ao carregar no Nano clone: Processador "ATmega328P (Old
+    Bootloader)".
+  - O rele liga (ou da um clique) enquanto a TV Box esta ligando: grave o
+    firmware 6 (so o jogo manda) e ponha o resistor de 10k no IN do
+    modulo (secao 4). O modulo rele no 5V do Arduino, nao em outra fonte.
+  - O rele nao clica: VCC no 5V, GND no GND e IN no D8; modulo que liga
+    com HIGH: RELE_LIGA_EM_LOW 0.
+  - O rele clica mas a trava nao mexe: + da fonte 12 V no COM, + da trava
+    no NO, - da trava no - da fonte.
+  - A porta esta ao contrario (aberta quando a tela diz fechada): com o
+    sensor, confira o LED "sinal" (aceso so com ela FECHADA) e "Porta
+    invertida" = NAO. Sem sensor: menu > TESTE DA PORTA > Z ou B (ACERTAR). Com o rele de NIVEL: "Porta
+    invertida" (ou RELE_LIGADO_ABERTA 0 no .ino).
+  - O rele da 2 pulsos seguidos: a entrada da porta e de NIVEL (fica
+    ligada enquanto aberta) - use RELE_PULSO 0.
+  - A trava esquenta (rele de nivel): RELE_TEMPO_MAX_S 5.
+  - AVISO:PORTA_TRAVOU / a cancela nao chega: algo segurando a cancela,
+    o sensor fora do lugar (o LED nao muda) ou PORTA_TEMPO_MOVER_MS curto
+    para a sua cancela (ponha 4000).
+  - O rele liga sozinho com o Arduino sem energia (cabo tirado, TV Box
+    desligando): jumper do modulo em H e RELE_LIGA_EM_LOW 0.
+  - O Arduino reinicia quando a trava liga: falta o diodo 1N4007 na trava
+    ou os GND nao estao todos juntos.
+  - Sensor sempre aceso ou nunca acende: CALIBRAR SENSORES com a pista
+    vazia; confira se o sensor e NPN.
+  - Esquerda e direita trocadas: "Sensores invertidos" no menu.
+  - O TESTE DA PORTA diz "Ponte H: anda ...": o Arduino esta com a versao
+    da ponte H - grave o strike_kids_rele.ino desta pasta.

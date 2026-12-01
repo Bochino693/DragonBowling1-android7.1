@@ -1014,6 +1014,11 @@ function Conferir-Apk([string]$Apk) {
         foreach ($k in @("DragonInicioAtivo", "DragonLigou", "InicioDaTv", "Vigia", "AdbDaTv", "DragonSempre")) {
             if (-not $dex2.Contains("Lcom/lazersport/dragonbowling/$k;")) { throw "o APK ficou sem a $k (abrir ao ligar, classes2.dex)." }
         }
+        # o Arduino da maquina (a mesma tecnologia do Strike Kids): o plugin USB,
+        # a tela de encaixe ("Usar por padrao") e o servico que aceita a janela do USB
+        foreach ($k in @("DragonSerial", "DragonArduinoAtivo", "DragonAutoOk", "SerialUtil")) {
+            if (-not $dex2.Contains("Lcom/lazersport/dragonbowling/$k;")) { throw "o APK ficou sem a $k (Arduino, classes2.dex)." }
+        }
         # o jogo pede "Sobrepor a outros apps" como um auto start (Android 10+) e a tela inicial como o Strike Kids
         if (-not $dex2.Contains("Landroid/app/role/RoleManager;")) { throw "o classes2.dex nao pede a tela inicial como o Strike Kids." }
         if (-not $dex2.Contains("android.settings.action.MANAGE_OVERLAY_PERMISSION")) { throw "o classes2.dex nao pede 'Sobrepor a outros apps' como um auto start." }
@@ -1023,15 +1028,20 @@ function Conferir-Apk([string]$Apk) {
         # SO as permissoes de abrir ao ligar, que o Android nao pergunta na
         # instalacao: o aviso de "ligou" (RECEIVE_BOOT_COMPLETED) e, no Android
         # 10+, o "Sobrepor a outros apps" (SYSTEM_ALERT_WINDOW) que deixa esse
-        # aviso abrir o jogo; o jogo usa so a placa Zero Delay
+        # aviso abrir o jogo. O Arduino no USB nao tem permissao de manifesto (a
+        # do aparelho e dada na janela do Android, uma vez: "Usar por padrao");
+        # a BIND_ACCESSIBILITY_SERVICE so diz quem pode chamar o servico DragonAutoOk
         $manifesto = Texto-Binario (Bytes-Do-Zip $z "AndroidManifest.xml")
         if (-not $manifesto.Contains("com.lazersport.dragonbowling.TelaCheia")) { throw "o manifesto do APK nao abre a tela cheia (modelo errado?)." }
         # (o android.permission.DUMP do modelo oficial nao e pedido ao Android:
         # e quem pode chamar um receptor interno do androidx)
-        $permitidas = @("android.permission.DUMP", "android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.SYSTEM_ALERT_WINDOW", "android.permission.INTERNET", "android.permission.WAKE_LOCK", "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_SPECIAL_USE")
+        $permitidas = @("android.permission.DUMP", "android.permission.BIND_ACCESSIBILITY_SERVICE", "android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.SYSTEM_ALERT_WINDOW", "android.permission.INTERNET", "android.permission.WAKE_LOCK", "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_SPECIAL_USE")
         $pedidas = @([Regex]::Matches($manifesto, 'android\.permission\.[A-Z_]+') | ForEach-Object { $_.Value } | Where-Object { $permitidas -notcontains $_ } | Select-Object -Unique)
         if ($pedidas.Count -gt 0) { throw "o APK pede permissao ($($pedidas -join ', ')): o Android faria perguntas." }
-        if ($manifesto.Contains("android.hardware.usb.action.USB_DEVICE_ATTACHED")) { throw "o APK abre com o USB (plugin antigo?): o Android faria perguntas." }
+        foreach ($c in @("android.hardware.usb.action.USB_DEVICE_ATTACHED", "org.godotengine.plugin.v1.DragonSerial",
+                "com.lazersport.dragonbowling.DragonArduinoAtivo", "com.lazersport.dragonbowling.DragonAutoOk")) {
+            if (-not $manifesto.Contains($c)) { throw "o manifesto do APK ficou sem $c (Arduino)." }
+        }
         foreach ($c in @("android.intent.category.LEANBACK_LAUNCHER", "android.intent.category.HOME", "android.permission.RECEIVE_BOOT_COMPLETED",
                 "android.permission.SYSTEM_ALERT_WINDOW", "android.intent.action.BOOT_COMPLETED", "android.intent.action.QUICKBOOT_POWERON",
                 "com.lazersport.dragonbowling.DragonInicioAtivo", "com.lazersport.dragonbowling.DragonLigou", "com.lazersport.dragonbowling.DragonSempre")) {
@@ -1139,7 +1149,9 @@ function Principal {
     Write-Host ("  Tamanho: {0:N1} MB   (levou {1} min)" -f ($tamanho / 1MB), $minutos)
     Write-Host "  Versao:  $($script:NomeVersao)   pacote: $Pacote"
     Write-Host "  SHA256:  $hash"
-    Write-Host "  So a placa Zero Delay: o Android nao pergunta nada na instalacao." -ForegroundColor Green
+    Write-Host "  Placa Zero Delay e/ou Arduino (sensores, fichas e trava, como o Strike Kids)." -ForegroundColor Green
+    Write-Host "  ARDUINO: na 1a vez o jogo pede OK no controle remoto e a TV pergunta do USB:" -ForegroundColor Green
+    Write-Host "  marque 'Usar por padrao' (Sempre). O PREPARAR_TV.bat liga o Arduino automatico." -ForegroundColor Green
     Write-Host "  ABRE SOZINHO AO LIGAR: o jeito garantido e o PREPARAR_TV.bat (PC na rede da TV)." -ForegroundColor Green
     Write-Host "  Sem PC: abra o jogo e deixe parado 20 s. Ele abre 'Sobrepor a outros apps':" -ForegroundColor Green
     Write-Host "  deixe DRAGON BOWLING PERMITIDO e volte (como um auto start). Nunca mais pede." -ForegroundColor Green
@@ -1339,6 +1351,17 @@ function Preparar-Tv([string]$Apk, [switch]$SempreInstalar) {
         # fora da economia de energia (o Android nao "adormece" o jogo)
         [void](Adb @("shell", "dumpsys", "deviceidle", "whitelist", "+$Pacote"))
     }
+    # ARDUINO AUTOMATICO (acessibilidade, como o GERAR_APK -TelaInicial do Strike
+    # Kids): nas TVs sem a caixa "Sempre" o servico aperta OK sozinho na janela
+    # do USB a cada vez que a TV liga, e abre o jogo ao ligar. Sem tirar os
+    # servicos que ja estiverem ligados.
+    $servico = "$Pacote/com.lazersport.dragonbowling.DragonAutoOk"
+    $atuais = "$(Adb @("shell", "settings", "get", "secure", "enabled_accessibility_services"))".Trim()
+    if (-not $atuais -or $atuais -eq "null") { $listaServicos = $servico }
+    elseif (($atuais -split ":") -contains $servico) { $listaServicos = $atuais }
+    else { $listaServicos = "${atuais}:$servico" }
+    [void](Adb @("shell", "settings", "put", "secure", "enabled_accessibility_services", $listaServicos))
+    [void](Adb @("shell", "settings", "put", "secure", "accessibility_enabled", "1"))
     $candidatas = Adb @("shell", "cmd", "package", "query-activities", "--brief", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME")
     $nossaLigada = $candidatas -match ([Regex]::Escape("$Pacote/") + "\S*DragonInicioAtivo")
     $desligadas = @()

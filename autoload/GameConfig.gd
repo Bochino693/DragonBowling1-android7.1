@@ -1,7 +1,7 @@
 extends Node
 
-## Somente modo livre. Configuracoes antigas de credito sao ignoradas.
-var modo_livre: bool = true
+## O MODO (livre ou fichas) é do menu do operador: Ajustes.modo_livre().
+## Os créditos e a trava das bolas ficam em Ajustes e Trava.
 
 ## Cena da pista, sons e fontes carregados em segundo plano pelo menu.
 ## Ficam guardados aqui para não saírem do cache entre uma partida e outra.
