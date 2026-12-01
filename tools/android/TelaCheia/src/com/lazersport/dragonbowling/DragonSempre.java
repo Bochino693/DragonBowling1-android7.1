@@ -67,6 +67,11 @@ public class DragonSempre extends Service {
 	@Override
 	public int onStartCommand(Intent intent, int flags, int startId) {
 		emPrimeiroPlano();
+		if (!InicioDaTv.telaDoJogoLigada(this)) {
+			// a TV foi devolvida (menu do operador): o guarda não trabalha
+			stopSelf();
+			return START_NOT_STICKY;
+		}
 		if (tela == null) {
 			tela = new BroadcastReceiver() {
 				@Override
@@ -123,7 +128,8 @@ public class DragonSempre extends Service {
 			relogio.postDelayed(new Runnable() {
 				@Override
 				public void run() {
-					if (!InicioDaTv.guardaPausada(DragonSempre.this) && !Vigia.estaNaFrente()) {
+					if (!InicioDaTv.guardaPausada(DragonSempre.this) && InicioDaTv.podeTrazerJogo(DragonSempre.this)
+							&& !Vigia.estaNaFrente()) {
 						try {
 							InicioDaTv.abrirJogo(DragonSempre.this);
 						} catch (Throwable t) {
@@ -140,7 +146,8 @@ public class DragonSempre extends Service {
 		public void run() {
 			try {
 				long agora = SystemClock.elapsedRealtime();
-				if (!telaAcesa() || Vigia.estaNaFrente() || InicioDaTv.guardaPausada(DragonSempre.this)) {
+				if (!telaAcesa() || Vigia.estaNaFrente() || InicioDaTv.guardaPausada(DragonSempre.this)
+						|| !InicioDaTv.podeTrazerJogo(DragonSempre.this)) {
 					foraDesde = 0;
 				} else if (foraDesde == 0) {
 					foraDesde = agora;

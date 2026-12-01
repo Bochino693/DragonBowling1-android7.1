@@ -85,7 +85,18 @@ arduino\1_RELE_principal\ligacao_arduino_rele.pdf).
    operador, "> ABRIR O JOGO AO LIGAR" mostra OK (os dois feitos) ou FALTA,
    e o SELECT + OK roda de novo. Pelo PC: o PREPARAR_TV.bat faz os dois sem
    perguntar nada. Com isso o app de auto start nao e mais necessario.
-6. SEM ARDUINO O JOGO CONTINUA IGUAL: so com a Zero Delay, no modo livre,
+6. SAIR DO JOGO PARA A TELA DA TV (operador) - menu do operador:
+     > SAIR PARA A TELA DA TV: abre a tela da propria TV e, por 15 min,
+       NADA traz o jogo de volta (nem o HOME, nem o servico, nem o guarda).
+       Para voltar antes: abra o Dragon Bowling pela lista de apps. (HOME 5
+       vezes seguidas no controle faz o mesmo.)
+     > DEVOLVER A TV (aperte duas vezes para confirmar): o jogo PARA de abrir
+       sozinho - deixa de ser a tela inicial, o servico de abrir ao ligar se
+       desliga e o guarda para. O jogo continua instalado (abre pela lista
+       de apps). Para voltar: menu do operador > ABRIR O JOGO AO LIGAR.
+   O convite "PRIMEIRA INSTALACAO" aparece UMA VEZ SO (feito ou nao); depois,
+   so pelo menu do operador > ABRIR O JOGO AO LIGAR.
+7. SEM ARDUINO O JOGO CONTINUA IGUAL: so com a Zero Delay, no modo livre,
    nada muda (a faixa de fichas nem aparece). Teste no PC com um Arduino de
    mentira: godot3 --path . -s res://.teste/arduino.gd (precisa de tela).
 

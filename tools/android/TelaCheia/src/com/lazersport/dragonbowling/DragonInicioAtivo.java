@@ -25,7 +25,10 @@ public class DragonInicioAtivo extends Activity {
 	protected void onCreate(Bundle estado) {
 		super.onCreate(estado);
 		try {
-			if (InicioDaTv.pediuParaSair(this)) {
+			if (InicioDaTv.operadorSaiu(this)) {
+				// o operador está usando a TV: o HOME vai para a tela da TV
+				InicioDaTv.abrirTelaDaTv(this);
+			} else if (InicioDaTv.pediuParaSair(this)) {
 				InicioDaTv.sairParaTv(this);
 			} else {
 				InicioDaTv.abrirJogo(this);

@@ -23,11 +23,13 @@ extends Node
 ## Os passos 2 e 3 são os dois caminhos que o Android não bloqueia: com os
 ## dois, o jogo abre sempre. Eles esperam o OK do controle antes de abrir a
 ## tela do Android (para dar tempo de ler o que fazer nela).
-## O que já está permitido é pulado. No fim fica guardado: NUNCA MAIS aparece
-## sozinho (o menu do operador roda de novo: "> INSTALAÇÃO").
+## O que já está permitido é pulado. O CONVITE APARECE UMA VEZ SÓ (por
+## versão da instalação): fica guardado assim que aparece, feito ou não - o
+## cliente nunca vê o convite de novo. Para rodar de novo: menu do operador,
+## "> ABRIR O JOGO AO LIGAR (instalação)".
 ## Ninguém apertou OK em CONVITE_S (a TV Box já está no cliente, sem
 ## controle), ou alguém começou a jogar: o convite some e nenhuma janela do
-## Android abre - o jogo segue normal (e convida de novo na próxima vez).
+## Android abre - o jogo segue normal.
 ##
 ## TV SEM A CAIXA "SEMPRE" (pergunta do Arduino toda vez que liga): o serviço
 ## "Dragon Bowling: abrir ao ligar e Arduino" (acessibilidade) aperta OK
@@ -73,6 +75,8 @@ func _ready() -> void:
 	pause_mode = Node.PAUSE_MODE_PROCESS
 	_relogio_ms = Time.get_ticks_msec()
 	_plugin = ArduinoBridge.plugin()
+	# UMA VEZ SÓ: guardado já (o convite não volta a cada vez que o jogo abre)
+	marcar_feita()
 	if forcado:
 		_proximo()
 	else:

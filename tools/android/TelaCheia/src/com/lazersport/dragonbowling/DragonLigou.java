@@ -28,6 +28,10 @@ public class DragonLigou extends BroadcastReceiver {
 	@Override
 	public void onReceive(Context c, Intent i) {
 		final Context app = c.getApplicationContext();
+		if (!InicioDaTv.telaDoJogoLigada(app)) {
+			Log.i("DragonBowling", "inicio: a TV ligou, mas foi devolvida (menu do operador): nada abre");
+			return;
+		}
 		try {
 			Log.i("DragonBowling", "inicio: a TV ligou (" + i.getAction() + "): abrindo o jogo"
 					+ (InicioDaTv.podeAbrirDeFundo(app) ? "" : " (Android 10+ sem 'Sobrepor a outros apps': pode ser barrado)"));

@@ -44,7 +44,8 @@ const ITENS := [
 	["> CONFIGURAR BOTÕES DA PLACA", "", "botoes", "acao", []],
 	["> ABRIR O JOGO AO LIGAR (instalação)", "", "instalacao", "acao", []],
 	["> SERVIÇO ABRIR AO LIGAR E ARDUINO", "", "auto_ok", "acao", []],
-	["> SAIR PARA A TELA DA TV (ajustes, outros apps)", "", "sair_tv", "acao", []],
+	["> SAIR PARA A TELA DA TV (15 min, ajustes, outros apps)", "", "sair_tv", "acao", []],
+	["> DEVOLVER A TV (o jogo para de abrir sozinho)", "", "devolver", "acao", []],
 	["> RESTAURAR PADRÃO DE FÁBRICA", "", "padrao", "acao", []],
 	["> VOLTAR AO JOGO", "", "voltar", "acao", []],
 ]
@@ -63,6 +64,7 @@ var _porta := false            # teste da porta
 var _porta_antes := false      # como a trava estava antes do teste (volta assim)
 var _calibrando := false       # calibração dos sensores
 var _saindo := false
+var _devolver_ms := 0          # DEVOLVER A TV: o 1o aperto (o 2o em 5 s confirma)
 var _parado := 0.0
 var _fonte = null
 
@@ -141,7 +143,11 @@ func _valor_texto(item: Array) -> String:
 		if item[2] == "auto_ok" and ArduinoBridge.tem_plugin():
 			return "LIGADO" if ArduinoBridge.auto_ok_ligado() else "DESLIGADO"
 		if item[2] == "instalacao" and ArduinoBridge.tem_plugin():
+			if not _abre_ao_ligar_ligado():
+				return "DESLIGADO (TV DEVOLVIDA)"
 			return "OK" if _abre_ao_ligar() == 2 else "FALTA (%d de 2)" % _abre_ao_ligar()
+		if item[2] == "devolver" and _devolver_ms > 0:
+			return "APERTE DE NOVO PARA CONFIRMAR"
 		return ""
 	var v = Ajustes.valor(item[1], item[2])
 	if item[2] == "porta_tempo" or item[2] == "porta_fim_de_curso":
@@ -349,13 +355,35 @@ func _acao() -> void:
 			_aviso_do_android("SERVIÇO ABRIR AO LIGAR (só na TV Box)", "pedir_auto_ok",
 				"NA TELA DO ANDROID, LIGUE \"DRAGON BOWLING: ABRIR AO LIGAR E ARDUINO\",\nCONFIRME E APERTE VOLTAR (UMA VEZ SÓ)")
 		"sair_tv":
+			# por 15 min nada traz o jogo de volta (nem o HOME); abrir o Dragon
+			# Bowling pela lista de apps volta na hora
 			_aviso_do_android("SAIR PARA A TELA DA TV (só na TV Box)", "sair_para_tv", "")
+		"devolver":
+			# dois apertos (um aperto sem querer não devolve a TV)
+			var agora := Time.get_ticks_msec()
+			if _devolver_ms > 0 and agora - _devolver_ms < 5000:
+				_devolver_ms = 0
+				_aviso_do_android("DEVOLVER A TV (só na TV Box)", "devolver_tv", "")
+			else:
+				_devolver_ms = agora
+				get_tree().create_timer(5.0, true).connect("timeout", self, "_fim_devolver")
 		"padrao":
 			Ajustes.restaurar_padrao()
 			ArduinoBridge.enviar_ponte()   # a ponte H volta ao de fábrica também
 			ArduinoBridge.reenviar_porta()
 		"voltar":
 			_sair()
+
+
+func _fim_devolver() -> void:
+	_devolver_ms = 0
+	_atualizar()
+
+
+## O abrir ao ligar está ligado? (false = a TV foi devolvida)
+func _abre_ao_ligar_ligado() -> bool:
+	var p: Object = ArduinoBridge.plugin()
+	return p == null or not p.has_method("abre_ao_ligar_ligado") or bool(p.call("abre_ao_ligar_ligado"))
 
 
 ## Os dois caminhos que sempre abrem o jogo ao ligar: o jogo é a TELA
