@@ -65,7 +65,23 @@ arduino\1_RELE_principal\ligacao_arduino_rele.pdf).
    a Depuracao USB ligada) ligam o servico; a mao: menu do operador >
    ARDUINO AUTOMATICO. Abrir a serial nao reinicia o Arduino (a trava nao
    estala), e as fichas postas com a TV ainda ligando nao se perdem.
-5. SEM ARDUINO O JOGO CONTINUA IGUAL: so com a Zero Delay, no modo livre,
+5. ABRIR AO LIGAR, SEMPRE (TV Box que liga e nao abre nada, nem com app de
+   auto start): ha TV Box que nao avisa "ligou" a nenhum app - nem ao jogo,
+   nem aos apps de auto start. O jogo usa os dois caminhos que o Android
+   nunca bloqueia, e a instalacao pede os dois (OK no controle remoto):
+     - TELA INICIAL: Dragon Bowling + SEMPRE. O Android abre a tela inicial
+       ao ligar na tomada, ao voltar da espera, a cada HOME e se o jogo
+       cair. Se abrir a pagina de outro app (a tela da TV ja escolhida):
+       LIMPAR PADROES, HOME, Dragon Bowling, SEMPRE.
+     - SERVICO "Dragon Bowling: abrir ao ligar e Arduino" (Ajustes >
+       Acessibilidade): o Android liga o servico a cada vez que a TV liga,
+       e ele abre o jogo (insiste ate 45 s, para TV Box lenta), traz o jogo
+       de volta quando a tela da TV aparece e aceita a janela do USB.
+   TV que ja tinha feito a instalacao convida de novo uma vez. No menu do
+   operador, "> ABRIR O JOGO AO LIGAR" mostra OK (os dois feitos) ou FALTA,
+   e o SELECT + OK roda de novo. Pelo PC: o PREPARAR_TV.bat faz os dois sem
+   perguntar nada. Com isso o app de auto start nao e mais necessario.
+6. SEM ARDUINO O JOGO CONTINUA IGUAL: so com a Zero Delay, no modo livre,
    nada muda (a faixa de fichas nem aparece). Teste no PC com um Arduino de
    mentira: godot3 --path . -s res://.teste/arduino.gd (precisa de tela).
 

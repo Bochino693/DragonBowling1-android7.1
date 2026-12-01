@@ -42,8 +42,8 @@ const ITENS := [
 		[500, 800, 1000, 1200, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 8000, 10000]],
 	["Porta: fim de curso (ponte H, A3/A4)", "arduino", "porta_fim_de_curso", "bool", []],
 	["> CONFIGURAR BOTÕES DA PLACA", "", "botoes", "acao", []],
-	["> INSTALAÇÃO (Arduino, abrir ao ligar)", "", "instalacao", "acao", []],
-	["> ARDUINO AUTOMÁTICO (aceita a janela do USB)", "", "auto_ok", "acao", []],
+	["> ABRIR O JOGO AO LIGAR (instalação)", "", "instalacao", "acao", []],
+	["> SERVIÇO ABRIR AO LIGAR E ARDUINO", "", "auto_ok", "acao", []],
 	["> SAIR PARA A TELA DA TV (ajustes, outros apps)", "", "sair_tv", "acao", []],
 	["> RESTAURAR PADRÃO DE FÁBRICA", "", "padrao", "acao", []],
 	["> VOLTAR AO JOGO", "", "voltar", "acao", []],
@@ -140,6 +140,8 @@ func _valor_texto(item: Array) -> String:
 			return "%d" % Ajustes.creditos
 		if item[2] == "auto_ok" and ArduinoBridge.tem_plugin():
 			return "LIGADO" if ArduinoBridge.auto_ok_ligado() else "DESLIGADO"
+		if item[2] == "instalacao" and ArduinoBridge.tem_plugin():
+			return "OK" if _abre_ao_ligar() == 2 else "FALTA (%d de 2)" % _abre_ao_ligar()
 		return ""
 	var v = Ajustes.valor(item[1], item[2])
 	if item[2] == "porta_tempo" or item[2] == "porta_fim_de_curso":
@@ -340,7 +342,7 @@ func _acao() -> void:
 			# o serviço "Dragon Bowling: abrir ao ligar e Arduino" (aperta OK
 			# na janela do USB nas TVs sem "Sempre"): abre a página do Android
 			# para ligar - na volta, a linha mostra LIGADO
-			_aviso_do_android("ARDUINO AUTOMÁTICO (só na TV Box)", "pedir_auto_ok",
+			_aviso_do_android("SERVIÇO ABRIR AO LIGAR (só na TV Box)", "pedir_auto_ok",
 				"NA TELA DO ANDROID, LIGUE \"DRAGON BOWLING: ABRIR AO LIGAR E ARDUINO\",\nCONFIRME E APERTE VOLTAR (UMA VEZ SÓ)")
 		"sair_tv":
 			_aviso_do_android("SAIR PARA A TELA DA TV (só na TV Box)", "sair_para_tv", "")
@@ -350,6 +352,20 @@ func _acao() -> void:
 			ArduinoBridge.reenviar_porta()
 		"voltar":
 			_sair()
+
+
+## Os dois caminhos que sempre abrem o jogo ao ligar: o jogo é a TELA
+## INICIAL da TV e o serviço "abrir ao ligar e Arduino" está ligado (0 a 2).
+func _abre_ao_ligar() -> int:
+	var p: Object = ArduinoBridge.plugin()
+	if p == null:
+		return 0
+	var n := 0
+	if p.has_method("tela_inicial") and str(p.call("tela_inicial")) == "jogo":
+		n += 1
+	if ArduinoBridge.auto_ok_ligado():
+		n += 1
+	return n
 
 
 ## Um item que abre uma tela do Android (pelo plugin do Arduino): fora da TV

@@ -577,6 +577,27 @@ public class DragonSerial extends GodotPlugin {
 		}
 	}
 
+	/**
+	 * INSTALAÇÃO / menu do operador (alguém com o controle): a escolha da
+	 * tela inicial - "ja" (já é o jogo), "papel", "ajustes", "escolha" (a
+	 * janela "Sempre / Só uma vez"), "app" (a página da tela inicial da TV,
+	 * para LIMPAR PADRÕES), "config" ou "" (InicioDaTv.escolher).
+	 */
+	@UsedByGodot
+	public String escolher_tela_inicial() {
+		Activity a = getActivity();
+		if (a == null) {
+			return "";
+		}
+		pausar_guarda(180000);
+		try {
+			return InicioDaTv.escolher(a, false);
+		} catch (Throwable t) {
+			anotar("tela inicial: " + t);
+			return "";
+		}
+	}
+
 	/** Abre a tela inicial da própria TV (o nome dela, "config" ou ""); o guarda espera 15 min. */
 	@UsedByGodot
 	public String sair_para_tv() {
