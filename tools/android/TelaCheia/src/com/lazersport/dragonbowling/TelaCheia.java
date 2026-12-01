@@ -187,6 +187,8 @@ public class TelaCheia extends FullScreenGodotApp {
 	@Override
 	protected void onResume() {
 		super.onResume();
+		// o jogo voltou para a frente (o operador o abriu): a saída acabou
+		InicioDaTv.limparSaida(this);
 		Vigia.naFrente(this);
 		DragonSempre.comecar(getApplicationContext());
 		telaCheia();

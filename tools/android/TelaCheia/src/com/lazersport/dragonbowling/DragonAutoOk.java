@@ -123,9 +123,36 @@ public class DragonAutoOk extends AccessibilityService {
 		h.post(vigia);
 	}
 
+	/** O serviço ligado agora (para DEVOLVER A TV o desligar). */
+	private static volatile DragonAutoOk ativo;
+
+	/** DEVOLVER A TV: o serviço se desliga (Android 7+; volta pela instalação). */
+	static void desligar() {
+		DragonAutoOk s = ativo;
+		if (s != null && android.os.Build.VERSION.SDK_INT >= 24) {
+			try {
+				s.disableSelf();
+			} catch (Throwable t) {
+				Log.i(TAG, "auto ok: desligar: " + t);
+			}
+		}
+	}
+
+	@Override
+	public boolean onUnbind(Intent intent) {
+		ativo = null;
+		return super.onUnbind(intent);
+	}
+
 	@Override
 	protected void onServiceConnected() {
 		super.onServiceConnected();
+		ativo = this;
+		if (!InicioDaTv.telaDoJogoLigada(this)) {
+			// a TV foi devolvida: este serviço não deve mais ficar ligado
+			desligar();
+			return;
+		}
 		// a TV acabou de ligar (ou o serviço foi ligado agora): o jogo abre.
 		// O Android liga os serviços de acessibilidade a cada vez que a TV
 		// liga, mesmo nas TV Boxes que não avisam "ligou" aos apps (o aviso
@@ -194,7 +221,7 @@ public class DragonAutoOk extends AccessibilityService {
 	 */
 	private void trazerJogo(boolean aoLigar) {
 		try {
-			if (InicioDaTv.guardaPausada(this)) {
+			if (InicioDaTv.guardaPausada(this) || !InicioDaTv.podeTrazerJogo(this)) {
 				return;
 			}
 			AccessibilityNodeInfo raiz = getRootInActiveWindow();
