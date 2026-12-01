@@ -253,6 +253,12 @@ final class AdbDaTv implements Closeable {
 				+ "if [ \"$(getprop ro.build.version.sdk)\" -ge 29 ]; then cmd role add-role-holder android.app.role.HOME $P >/dev/null 2>&1; fi; "
 				+ "appops set $P SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1; appops set $P TURN_SCREEN_ON allow >/dev/null 2>&1; "
 				+ "dumpsys deviceidle whitelist +$P >/dev/null 2>&1; "
+				// ARDUINO AUTOMÁTICO (como o GERAR_APK -TelaInicial do Strike Kids): o
+				// serviço de acessibilidade que aperta OK na janela do USB e abre o
+				// jogo ao ligar - ligado sem tirar os que já estiverem
+				+ "S=$P/com.lazersport.dragonbowling.DragonAutoOk; E=$(settings get secure enabled_accessibility_services 2>/dev/null); "
+				+ "case \"$E\" in *DragonAutoOk*) ;; ''|null) settings put secure enabled_accessibility_services $S;; "
+				+ "*) settings put secure enabled_accessibility_services \"$E:$S\";; esac; settings put secure accessibility_enabled 1; "
 				+ "settings put secure screensaver_enabled 0; settings put secure screensaver_activate_on_sleep 0; "
 				+ "settings put secure screensaver_activate_on_dock 0; settings put secure sleep_timeout -1; "
 				+ "settings put secure attentive_timeout -1; settings put system screen_off_timeout 2147483647; "

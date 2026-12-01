@@ -1,0 +1,190 @@
+extends Node
+
+## INSTALAÇÃO DA TV BOX - UMA VEZ SÓ, COM ALGUÉM APERTANDO OK.
+## É a instalação do Strike Kids (scripts/instalacao.gd de lá), o jeito que
+## funciona na TV Box - a única diferença é que aqui NÃO TEM CÂMERA.
+##
+## Na primeira vez que o jogo abre na TV Box aparece o convite "PRIMEIRA
+## INSTALAÇÃO: aperte OK no controle remoto". Com o OK, uma janela do Android
+## por vez, cada uma com o aviso na tela do que tocar:
+##   1. ARDUINO no USB: "USAR POR PADRÃO" (Sempre) - o Android dá a permissão
+##      sozinho a cada vez que liga, e o Arduino nunca mais pergunta;
+##   2. SOBREPOR A OUTROS APPS (Android 10+, se a TV tiver a página): o jogo
+##      abre ao ligar mesmo sem ser a tela inicial.
+## O que já está permitido é pulado. No fim fica guardado: NUNCA MAIS aparece
+## sozinho (o menu do operador roda de novo: "> INSTALAÇÃO").
+## Ninguém apertou OK em CONVITE_S (a TV Box já está no cliente, sem
+## controle), ou alguém começou a jogar: o convite some e nenhuma janela do
+## Android abre - o jogo segue normal (e convida de novo na próxima vez).
+##
+## TV SEM A CAIXA "SEMPRE" (pergunta do Arduino toda vez que liga): o serviço
+## "Dragon Bowling: abrir ao ligar e Arduino" (acessibilidade) aperta OK
+## sozinho. O PREPARAR_TV.bat e o próprio jogo (pelo adb da TV, com a
+## Depuração USB ligada) ligam o serviço; à mão, é o item "> ARDUINO
+## AUTOMÁTICO" do menu do operador.
+##
+## SEM .tscn: a Trava cria este nó (Trava.instalar) e mostra os avisos.
+
+signal acabou
+
+const PASSOS := ["arduino", "sobrepor"]
+## a instalação mudou: a TV que já tinha feito convida de novo UMA vez (o
+## que já está feito é pulado)
+const VERSAO := 1
+const CONVITE_S := 120.0
+const ESPERA_ARDUINO_S := 25.0
+const JANELA_MAX_S := 90.0
+const DICAS := {
+	"arduino": "1/2  ARDUINO: MARQUE \"USAR POR PADRÃO\" (SEMPRE) E ESCOLHA OK\nFICA SALVO: O ARDUINO NUNCA MAIS PERGUNTA, NEM DEPOIS DE DESLIGAR",
+	"arduino_conectar": "1/2  ARDUINO: CONECTE O CABO USB DO ARDUINO NA TV BOX AGORA\n(NA JANELA QUE APARECER MARQUE \"USAR POR PADRÃO\" E OK)",
+	"sobrepor": "2/2  LIGUE \"PERMITIR SOBREPOR A OUTROS APPS\" PARA O DRAGON BOWLING\nE APERTE VOLTAR: ASSIM O JOGO ABRE SOZINHO TODA VEZ QUE A TV BOX LIGA",
+}
+
+## quem mostra os avisos na tela (a Trava: aviso_android(texto))
+var hud: Node
+var forcado := false            # o operador pediu (menu): sem o convite
+var _plugin: Object
+var _fase := "convite"          # convite | dica | janela | pausa | fim
+var _passo := -1
+var _t := 0.0
+var _relogio_ms := 0
+var _saiu_da_frente := false
+
+
+func _ready() -> void:
+	pause_mode = Node.PAUSE_MODE_PROCESS
+	_relogio_ms = Time.get_ticks_msec()
+	_plugin = ArduinoBridge.plugin()
+	if forcado:
+		_proximo()
+	else:
+		_aviso("PRIMEIRA INSTALAÇÃO DO DRAGON BOWLING\nAPERTE OK NO CONTROLE REMOTO PARA LIBERAR O ARDUINO\nE O JOGO ABRINDO SOZINHO AO LIGAR A TV (UMA VEZ SÓ)")
+
+
+## Falta a instalação nesta TV Box? (só no Android, só a primeira vez)
+static func falta() -> bool:
+	if OS.get_name() != "Android":
+		return false
+	return int(Ajustes.valor("android", "instalacao_versao")) < VERSAO
+
+
+## Já está tudo permitido (preparado pelo PC ou pelo adb da própria TV)?
+## Então a instalação nem convida: fica feita, em silêncio.
+static func nada_falta() -> bool:
+	var plugin: Object = ArduinoBridge.plugin()
+	for p in PASSOS:
+		if _precisa_com(p, plugin):
+			return false
+	return true
+
+
+## Guarda que a instalação está feita (sem convidar).
+static func marcar_feita() -> void:
+	Ajustes.definir("android", "instalacao_feita", true)
+	Ajustes.definir("android", "instalacao_versao", VERSAO)
+
+
+func _aviso(texto: String) -> void:
+	if hud != null and is_instance_valid(hud):
+		hud.aviso_android(texto)
+
+
+func _input(event: InputEvent) -> void:
+	if not event.is_pressed() or event.is_echo():
+		return
+	if _fase != "convite":
+		return
+	# só o controle remoto ou um teclado (quem pode responder às janelas
+	# do Android) - a bola e o START da máquina seguem para o jogo
+	if event is InputEventKey and (event as InputEventKey).scancode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+		get_tree().set_input_as_handled()
+		_proximo()
+
+
+func _notification(what: int) -> void:
+	if what == MainLoop.NOTIFICATION_WM_FOCUS_OUT or what == MainLoop.NOTIFICATION_APP_PAUSED:
+		_saiu_da_frente = true
+	elif (what == MainLoop.NOTIFICATION_WM_FOCUS_IN or what == MainLoop.NOTIFICATION_APP_RESUMED) \
+			and _fase == "janela" and _saiu_da_frente:
+		# a janela do Android fechou: o próximo passo, depois de um respiro
+		_fase = "pausa"
+		_t = 0.0
+
+
+func _process(_delta: float) -> void:
+	# (tempo de relógio: uma janela do Android pausa o jogo)
+	var agora := Time.get_ticks_msec()
+	_t += float(agora - _relogio_ms) / 1000.0
+	_relogio_ms = agora
+	match _fase:
+		"convite":
+			# ninguém aqui, ou alguém começou a jogar: nada de janela do
+			# Android (tenta na próxima vez que o jogo abrir)
+			if _t > CONVITE_S or Trava.em_partida:
+				_acabar(false)
+		"dica":
+			if PASSOS[_passo] == "arduino" and not ArduinoBridge.sem_permissao():
+				if ArduinoBridge.connected or _t > ESPERA_ARDUINO_S:
+					_proximo()   # conectou (ou ninguém conectou o cabo): segue
+				return
+			if _t > 1.4:
+				_abrir_janela()
+		"janela":
+			# (a janela do Arduino tem o próprio aviso, da ponte)
+			if _t > JANELA_MAX_S or (_t > 4.0 and not _saiu_da_frente):
+				_proximo()
+		"pausa":
+			if _t > 1.0:
+				_proximo()
+
+
+func _proximo() -> void:
+	while true:
+		_passo += 1
+		if _passo >= PASSOS.size():
+			_aviso("PRONTO! A TV BOX ESTÁ INSTALADA\nO JOGO ABRE SOZINHO AO LIGAR E NÃO PERGUNTA MAIS NADA")
+			_fase = "fim"
+			get_tree().create_timer(4.0, true).connect("timeout", self, "_acabar", [true])
+			return
+		if _precisa_com(PASSOS[_passo], _plugin):
+			break
+	_fase = "dica"
+	_t = 0.0
+	_saiu_da_frente = false
+	var p: String = PASSOS[_passo]
+	if p == "arduino" and not ArduinoBridge.sem_permissao():
+		_aviso(DICAS["arduino_conectar"])
+	else:
+		_aviso(DICAS[p])
+
+
+static func _precisa_com(p: String, plugin: Object) -> bool:
+	match p:
+		"arduino":
+			return ArduinoBridge.tem_plugin() and not ArduinoBridge.connected
+		"sobrepor":
+			return plugin != null and plugin.has_method("falta_ao_ligar") \
+				and "sobrepor" in str(plugin.call("falta_ao_ligar"))
+	return false
+
+
+func _abrir_janela() -> void:
+	_fase = "janela"
+	_t = 0.0
+	match PASSOS[_passo]:
+		"arduino":
+			ArduinoBridge.pedir_permissao_agora()
+		"sobrepor":
+			if str(_plugin.call("pedir_sobrepor")) == "":
+				_proximo()   # a TV não tem essa página
+
+
+func _acabar(feita: bool) -> void:
+	if _fase == "acabou":
+		return
+	if feita:
+		marcar_feita()
+	_aviso("")
+	_fase = "acabou"
+	emit_signal("acabou")
+	queue_free()

@@ -1,9 +1,11 @@
+autoload/Ajustes.gd
 autoload/ArcadeControls.gd
 autoload/ArduinoBridge.gd
 autoload/GameConfig.gd
 autoload/Guardiao.gd
 autoload/Preparo.gd
 autoload/Tela.gd
+autoload/Trava.gd
 entities/bola.tscn
 entities/camera.tscn
 entities/pino.tscn
@@ -29,8 +31,10 @@ scripts/configuracao_tvbox.gd
 scripts/cortina.gd
 scripts/demo.gd
 scripts/game.gd
+scripts/instalacao.gd
 scripts/main_menu.gd
 scripts/music_manager.gd
+scripts/operador.gd
 scripts/pino.gd
 shaders/brilho_pista.shader
 shaders/brilho_placa.shader

@@ -184,6 +184,14 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 	if _terminado or event.is_echo():
 		return
+	# o botão de CONFIGURAÇÃO do Arduino (A0) fecha esta tela sem mudar nada
+	if ArcadeControls.eh_do_arduino(event):
+		if ArcadeControls.eh_config(event):
+			_terminado = true
+			_pedido.text = "FECHADO"
+			_dica.text = "NADA FOI ALTERADO"
+			get_tree().call_deferred("change_scene", MENU)
+		return
 	var codigo = ArcadeControls.codigo_do_evento(event)
 	if codigo == "":
 		return
@@ -222,6 +230,6 @@ func _concluir() -> void:
 	_terminado = true
 	ArcadeControls.gravar(_botoes)
 	_pedido.text = "PRONTO!"
-	_dica.text = "GRAVADO. PARA REFAZER: APERTE SELECT NA ABERTURA OU NO MENU"
+	_dica.text = "GRAVADO. PARA REFAZER: SELECT > CONFIGURAR BOTÕES DA PLACA"
 	yield(get_tree().create_timer(1.6), "timeout")
 	get_tree().change_scene(MENU)

@@ -255,11 +255,36 @@ func _process(delta: float) -> void:
 
 
 
+## A BOLA É O START (como no Strike Kids): a bola rolada no menu (um sensor
+## da pista) abre a escolha de 1 ou 2 jogadores, igual ao botão START - no
+## modo livre sempre; no modo fichas depois da ficha (a trava abriu e a bola
+## desceu). Outra bola na escolha = 2 jogadores, mas só se não for a MESMA
+## bola passando por dois sensores (Trava.OUTRA_BOLA_MS).
+var _bola_ms := -100000
+
+func _bola_no_menu() -> void:
+	var agora := Time.get_ticks_msec()
+	if seletor_jogadores_ativo and agora - _bola_ms < Trava.OUTRA_BOLA_MS:
+		return
+	_bola_ms = agora
+	_registrar_pulso_start()
+
+
 func _registrar_pulso_start() -> void:
 	if not pode_iniciar:
 		return
 
 	_resetar_timer_demo()
+	Trava.acordar()
+
+	# MODO FICHAS: sem ficha não começa (a tela pede INSIRA FICHA); o 2o
+	# START só vale se as fichas pagam os 2 jogadores.
+	if not seletor_jogadores_ativo and not Ajustes.pode_comecar():
+		Trava.pedir_ficha()
+		return
+	if seletor_jogadores_ativo and pulsos_start < 2 and Trava.jogadores_pagos() < 2:
+		Trava.avisar("MAIS FICHA PARA 2 PLAYERS", 1.4)
+		return
 
 	if not seletor_jogadores_ativo:
 		seletor_jogadores_ativo = true
@@ -767,6 +792,10 @@ func _confirmar_quantidade_jogadores() -> void:
 	var jogadores_escolhidos: int = 1
 	if pulsos_start >= 2:
 		jogadores_escolhidos = 2
+	# (modo fichas: nunca mais jogadores do que as fichas pagam)
+	jogadores_escolhidos = int(clamp(jogadores_escolhidos, 1, max(1, Trava.jogadores_pagos())))
+	# A PARTIDA COMEÇA: as fichas são gastas e a trava fica aberta até o fim
+	Trava.comecar_partida(jogadores_escolhidos)
 
 	if has_node("/root/GameConfig"):
 		get_node("/root/GameConfig").jogadores = jogadores_escolhidos
@@ -837,6 +866,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if ArcadeControls.sem_funcao(event):
 		_mostrar_aviso_sem_funcao(event)
+		return
+
+	# a bola rolada (sensor da pista) ou um botão de jogada: é o START
+	if ArcadeControls.tecla_jogada(event) != "":
+		_resetar_timer_demo()
+		_bola_no_menu()
 
 
 ## Um botão da placa que não faz nada: avisa na tela qual foi e como

@@ -116,8 +116,15 @@ func _input(event: InputEvent) -> void:
 	# START na demo NÃO começa uma partida de 1 jogador sozinho: volta ao
 	# menu já com o modal "1 ou 2 jogadores" aberto (moeda + contagem). Um
 	# segundo START escolhe 2 jogadores, igual ao menu.
-	if ArcadeControls.eh_start(event):
+	# A BOLA É O START (como no Strike Kids): a bola rolada na demonstração
+	# (um sensor da pista) faz o mesmo que o botão. MODO FICHAS sem ficha:
+	# a demonstração continua e a tela pede INSIRA FICHA.
+	if ArcadeControls.eh_start(event) or ArcadeControls.tecla_jogada(event) != "":
 		get_viewport().set_input_as_handled()
+		Trava.acordar()
+		if not Ajustes.pode_comecar():
+			Trava.pedir_ficha()
+			return
 		ArcadeControls.abrir_selecao_de_jogadores = true
 		encerrar_demo()
 		return

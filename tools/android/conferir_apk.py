@@ -68,7 +68,8 @@ if CERTIFICADO:
 
 # só as permissões de abrir ao ligar (nenhuma é perguntada na instalação):
 # o aviso de "ligou" e, no Android 10+, o "Sobrepor a outros apps" que
-# deixa esse aviso abrir o jogo. O jogo usa só a placa Zero Delay
+# deixa esse aviso abrir o jogo. O Arduino no USB não tem permissão de
+# manifesto (a do aparelho é dada na janela do Android, uma vez)
 perms = sorted(a.get_permissions())
 print('permissões:', perms)
 checar(perms == sorted([PERMISSAO_LIGOU, PERMISSAO_SOBREPOR, PERMISSAO_REDE, PERMISSAO_ACENDER, PERMISSAO_GUARDA, PERMISSAO_GUARDA_TIPO]),
@@ -86,7 +87,7 @@ print('uses-feature:', sorted(str(f) for f in feats), '| glEsVersion:', gles)
 checar(gles in (['0x00020000'], ['0x20000'], ['131072']), 'OpenGL ES 2.0 (glEsVersion 0x00020000)')
 for nome in ['android.hardware.touchscreen', 'android.software.leanback']:
     checar((nome, 'false') in feats, 'uses-feature %s opcional' % nome)
-checar(not any(n and 'usb' in n for n, _ in feats), 'sem USB (nenhum plugin)')
+checar(('android.hardware.usb.host', 'false') in feats, 'USB host opcional (o Arduino da máquina)')
 
 # as duas ABIs do Godot (TV Box de 32 e de 64 bits) e o projeto em assets/
 arquivos = a.get_files()
@@ -106,9 +107,11 @@ for f in ('assets/autoload/Preparo.gdc', 'assets/scripts/game.gdc', 'assets/font
 checar(not any(f.startswith(('assets/tools/', 'assets/docs/', 'assets/addons/', 'assets/arduino/', 'assets/.teste/'))
                for f in arquivos), 'sem ferramentas, documentos, Arduino ou testes dentro do APK')
 
-# plugins: nenhum
+# plugins: só o do Arduino da máquina (DragonSerial, plugin v1 do Godot 3)
 meta = {md.get(NS + 'name'): md.get(NS + 'value') for md in app.findall('meta-data')}
-checar(not any(k.startswith('org.godotengine.plugin.') for k in meta), 'nenhum plugin do Godot no manifesto')
+plugins = {k: v for k, v in meta.items() if k.startswith('org.godotengine.plugin.')}
+checar(plugins == {'org.godotengine.plugin.v1.DragonSerial': 'com.lazersport.dragonbowling.DragonSerial'},
+       'um plugin só, o do Arduino (%s)' % sorted(plugins))
 
 # atividades: a TelaCheia no lugar da GodotApp
 atividades = {act.get(NS + 'name'): act for act in app.findall('activity')}
@@ -139,6 +142,23 @@ if inicio is not None:
     # ligada no APK, como a StrikeInicioAtivo do Strike Kids (o jogo pede para
     # ser escolhido uma vez; o PREPARAR_TV.bat -DevolverTv a desliga)
     checar(inicio.get(NS + 'enabled') in (None, 'true', '1'), '   ligada no APK (enabled=%s)' % inicio.get(NS + 'enabled'))
+# o Arduino: a tela de encaixe com o filtro dos chips ("Usar por padrão")
+encaixe = atividades.get('com.lazersport.dragonbowling.DragonArduinoAtivo')
+checar(encaixe is not None, 'atividade de encaixe do Arduino (DragonArduinoAtivo)')
+if encaixe is not None:
+    acoes_usb = [a_.get(NS + 'name') for f in encaixe.findall('intent-filter') for a_ in f.findall('action')]
+    filtro = [md.get(NS + 'resource') for md in encaixe.findall('meta-data')
+              if md.get(NS + 'name') == 'android.hardware.usb.action.USB_DEVICE_ATTACHED']
+    checar(acoes_usb == ['android.hardware.usb.action.USB_DEVICE_ATTACHED'] and len(filtro) == 1 and filtro[0],
+           '   USB_DEVICE_ATTACHED com o filtro dos Arduinos (%s)' % filtro)
+    checar(encaixe.get(NS + 'directBootAware') == 'true', '   directBootAware (a permissão vale depois de desligar)')
+checar('res/xml/dragon_usb_arduino.xml' in arquivos, 'filtro res/xml/dragon_usb_arduino.xml no APK')
+# o Arduino automático: o serviço de acessibilidade que aperta OK na janela
+# do USB (TVs sem "Sempre") e abre o jogo ao ligar - o StrikeAutoOk do Strike Kids
+auto = [sv for sv in app.findall('service') if sv.get(NS + 'name') == 'com.lazersport.dragonbowling.DragonAutoOk']
+checar(len(auto) == 1 and auto[0].get(NS + 'permission') == 'android.permission.BIND_ACCESSIBILITY_SERVICE'
+       and auto[0].get(NS + 'process') == ':auto', 'serviço DragonAutoOk (acessibilidade, processo :auto)')
+checar('res/xml/dragon_auto_ok.xml' in arquivos, 'res/xml/dragon_auto_ok.xml no APK')
 casas = [c.get(NS + 'name') for q in m.findall('queries') for i in q.findall('intent') for c in i.findall('category')]
 checar('android.intent.category.HOME' in casas, '<queries> das telas iniciais (Android 11+)')
 # e o aviso de "ligou" (na tomada)
@@ -174,8 +194,17 @@ if tela is not None:
 dex2 = a.get_file('classes2.dex')
 checar(b'Landroid/app/role/RoleManager;' in dex2, 'classes2.dex pede a tela inicial como o Strike Kids (papel HOME)')
 checar(b'android.settings.action.MANAGE_OVERLAY_PERMISSION' in dex2, 'classes2.dex pede "Sobrepor a outros apps" como um auto start')
-for nome in ('DragonInicioAtivo', 'DragonLigou', 'InicioDaTv', 'Vigia', 'AdbDaTv', 'DragonSempre'):
+for nome in ('DragonInicioAtivo', 'DragonLigou', 'InicioDaTv', 'Vigia', 'AdbDaTv', 'DragonSempre',
+             'DragonSerial', 'DragonArduinoAtivo', 'SerialUtil', 'DragonAutoOk'):
     checar('Lcom/lazersport/dragonbowling/%s;' % nome in classes2, 'classes2.dex tem a ' + nome)
+serial = classes2.get('Lcom/lazersport/dragonbowling/DragonSerial;')
+if serial is not None:
+    checar(serial.get_superclassname() == 'Lorg/godotengine/godot/plugin/GodotPlugin;', 'DragonSerial é um plugin do Godot')
+    metodos = {mt.get_name() for mt in serial.get_methods()}
+    for nome in ('listar', 'pedir_permissao', 'permissao_pendente', 'abrir', 'estado', 'erro', 'ler', 'escrever',
+                 'fechar', 'ligada', 'relatorio', 'auto_ok_ligado', 'pedir_auto_ok', 'falta_ao_ligar',
+                 'pedir_sobrepor', 'tela_inicial', 'sair_para_tv', 'pausar_guarda', 'api'):
+        checar(nome in metodos, '   DragonSerial.%s' % nome)
 checar(not any(k.startswith('Landroidx/') for k in classes2), 'classes2.dex sem androidx (o esqueleto não vazou)')
 outros = [n for n in arquivos if n.endswith('.dex') and n not in ('classes.dex', 'classes2.dex')]
 todos = set(nomes1) | set(classes2)
