@@ -53,12 +53,16 @@ arduino\1_RELE_principal\ligacao_arduino_rele.pdf).
    placa ainda sem funcao abre direto a tela de configurar os botoes. Sem
    ninguem mexer por 2 min, volta sozinho ao jogo.
 4. A PERMISSAO DO ARDUINO, DO JEITO DO STRIKE KIDS (o que funciona na TV
-   Box): na 1a vez que o jogo abre aparece "PRIMEIRA INSTALACAO: aperte OK
-   no controle remoto". Com o OK, a TV pergunta do Arduino: marque "USAR
-   POR PADRAO" (Sempre) e OK - fica salvo, e a permissao vale depois de
+   Box) - SO NO MODO FICHAS. No modo livre (o de fabrica, e o das maquinas
+   sem Arduino) a Zero Delay basta e o jogo NAO pede nada do USB. No modo
+   fichas: o ultimo passo da instalacao (ou ao trocar para o modo fichas
+   no menu do operador), a TV pergunta do Arduino: marque "USAR POR
+   PADRAO" (Sempre) e OK (o OK nao responde? as SETAS do controle ate o
+   OK; com o servico "abrir ao ligar e Arduino" ligado, ele aperta o OK
+   sozinho) - fica salvo, e a permissao vale depois de
    desligar (o Arduino que ja esta ligado quando a TV liga tambem). Sem
-   ninguem apertar OK em 2 min o convite some (e o jogo pede a janela uma
-   vez, sozinho, no menu). TV que pergunta toda vez que liga (sem a caixa
+   ninguem apertar OK em 2 min o convite some (no modo fichas o jogo pede a
+   janela uma vez, sozinho, no menu). TV que pergunta toda vez que liga (sem a caixa
    "Sempre"): o ARDUINO AUTOMATICO - um servico de acessibilidade do jogo
    ("Dragon Bowling: abrir ao ligar e Arduino") aperta OK sozinho e abre o
    jogo ao ligar. O PREPARAR_TV.bat e o proprio jogo (pelo adb da TV, com

@@ -64,6 +64,12 @@ extends Node
 ##     INSTALAÇÃO do menu do operador.
 ## Enquanto a janela está aberta o guarda (DragonSempre) espera: não traz o
 ## jogo para a frente por cima dela.
+##
+## SÓ NO MODO FICHAS O JOGO PEDE SOZINHO. No modo livre (o de fábrica, e o
+## das máquinas sem Arduino) só a placa Zero Delay basta: nenhuma janela do
+## USB aparece. Se o Arduino já tem a permissão, ele conecta do mesmo jeito
+## (sensores e LEDs valem); sem ela, só o operador pede (TESTE DOS SENSORES,
+## ou ao trocar para o modo fichas no menu do operador).
 
 signal mudou
 signal sensor(n)
@@ -86,7 +92,7 @@ const PEDIDO_AUTO_MS := 15000            # com o serviço ligado: pede de novo a
 const PORTA_FIRME_MS := 250              # o pedido da trava fica firme isto antes de sair
 const PORTA_REENVIO_MS := 2500           # sem confirmação: repete (não dá pulso a mais)
 const PORTA_REENVIOS_MAX := 3            # (a trava travada não fica tentando para sempre)
-const DICA_USB := "MARQUE \"USAR POR PADRÃO\" (SEMPRE) E ESCOLHA OK\nFICA SALVO: O ARDUINO NUNCA MAIS PERGUNTA"
+const DICA_USB := "MARQUE \"USAR POR PADRÃO\" (SEMPRE) E ESCOLHA OK\n(O OK NÃO RESPONDE? USE AS SETAS DO CONTROLE ATÉ O OK)\nFICA SALVO: O ARDUINO NUNCA MAIS PERGUNTA"
 const LED_COMMANDS := ["MENU", "BLUE", "RED", "IDLE", "NORMAL", "STRIKE", "SPARE", "MISS", "OFF"]
 ## S1..S5, da esquerda para a direita (as mesmas ações da Zero Delay)
 const ACOES_SENSOR := ["input_z", "input_x", "input_c", "input_v", "input_b"]
@@ -244,6 +250,11 @@ func _procurar(agora: int, lista: String) -> void:
 		return
 	if not sem_permissao_.empty():
 		var chave := _chave_de(lista, sem_permissao_[0])
+		if Ajustes.modo_livre() and not _pedir_agora:
+			# modo livre: a Zero Delay basta - nenhuma janela do Android
+			_set_status("Arduino no USB sem permissão (modo livre: não precisa; no modo fichas o jogo pede)")
+			_ultima_procura = agora + 3000
+			return
 		if auto_ok_ligado():
 			_set_status("Arduino no USB: pedindo ao Android (o serviço do Dragon Bowling aceita sozinho)")
 		elif _ja_pediu(chave) and not _pedir_agora and not janela_aberta():
