@@ -12,27 +12,33 @@ extends Node
 ##   1) Só abre com o serial certo (a "senha" daquela máquina).
 ##   2) Depois de ativado, fica amarrado a ESTE aparelho (se copiarem o APK
 ##      para outra TV Box, ela pede o serial de novo).
-##   3) (opcional) Criptografia do PCK: impede abrir o APK e ler o código.
+##   3) Anti-tentativas: errar o serial MUITAS vezes BLOQUEIA a máquina de
+##      vez e apaga a licença (só volta reinstalando o APK). Aviso na tela.
+##   4) (opcional) Criptografia do PCK: impede abrir o APK e ler o código
+##      (precisa de export templates próprios; ligada no preparar_licenca).
 ##
 ## COMO O SERIAL ENTRA: o arquivo res://licenca_local.gd. No repositório ele
 ## vem como EXEMPLO (placeholder). Antes de montar o APK, rode
-## tools\preparar_licenca.ps1 -Serial <senha-da-máquina> — ele grava o hash
-## do serial ali. Sem isso, o jogo trava avisando que está mal configurado.
+## tools\preparar_licenca.ps1 -Serial <senha-da-máquina>.
 ##
 ## No EDITOR (desenvolvimento) o ativador não trava, pra você poder testar.
-##
-## Não mexe em cena nenhuma: põe uma CORTINA (CanvasLayer) por cima e pausa o
-## jogo. O Guardião roda em modo PROCESS, então continua funcionando.
 
 const JOGO := "Dragon Bowling"
 const ARQUIVO := "user://licenca.cfg"
+const TRAVA := "user://trava.cfg"
 const EMBUTIDO := "res://licenca_local.gd"
+
+# Quantos erros de serial até BLOQUEAR a máquina de vez.
+const MAX_ERROS := 5
 
 # ---- Estado ------------------------------------------------------------
 
 var _hash_serial := ""   # hash do serial certo (vem do APK)
 var _salt := ""          # tempero do hash (vem do APK)
 var _config_ok := false
+
+var _erros := 0          # tentativas erradas já feitas neste aparelho
+var _bloqueado := false  # máquina bloqueada de vez
 
 var _cortina : CanvasLayer = null
 var _vb : VBoxContainer = null
@@ -52,14 +58,17 @@ func _ready() -> void:
 		return
 
 	_carregar_fonte_base()
-
-	# Enquanto a cortina está de pé, o jogo por baixo fica pausado.
 	get_tree().paused = true
 	_montar_cortina()
 
 	_carregar_embutido()
 	if not _config_ok:
 		_mostrar_config()
+		return
+
+	_carregar_trava()
+	if _bloqueado:
+		_mostrar_bloqueado()
 		return
 
 	# Já ativado nesta máquina antes? Confere o comprovante local e libera.
@@ -74,8 +83,7 @@ func _ready() -> void:
 func _carregar_embutido() -> void:
 	var script = load(EMBUTIDO) if ResourceLoader.exists(EMBUTIDO) else null
 	if script == null:
-		# fallback: em alguns exports o exists() do .gd não acha o .gdc
-		script = load(EMBUTIDO)
+		script = load(EMBUTIDO)  # fallback: exports onde exists() do .gd não acha o .gdc
 	if script == null:
 		_config_ok = false
 		return
@@ -85,7 +93,6 @@ func _carregar_embutido() -> void:
 		return
 	_hash_serial = str(obj.hash_serial())
 	_salt = str(obj.salt())
-	# "COLE_" marca um arquivo de exemplo não preenchido.
 	_config_ok = _hash_serial != "" and _salt != "" and _hash_serial.find("COLE_") == -1
 
 
@@ -106,6 +113,25 @@ func _serial_confere(serial: String) -> bool:
 	return _hash_de(serial) == _hash_serial
 
 
+# ---- Guardião / gravação segura ---------------------------------------
+
+func _guardiao():
+	return get_node_or_null("/root/Guardiao")
+
+func _carregar_cfg(cfg: ConfigFile, caminho: String) -> int:
+	var g = _guardiao()
+	if g and g.has_method("carregar_seguro"):
+		return g.carregar_seguro(cfg, caminho)
+	return cfg.load(caminho)
+
+func _gravar_cfg(cfg: ConfigFile, caminho: String) -> void:
+	var g = _guardiao()
+	if g and g.has_method("gravar_seguro"):
+		g.gravar_seguro(cfg, caminho)
+	else:
+		cfg.save(caminho)
+
+
 # ---- Comprovante local (amarra ao aparelho; não pede serial todo dia) --
 
 func _prova(device: String) -> String:
@@ -114,34 +140,57 @@ func _prova(device: String) -> String:
 	ctx.update((device + "|" + _hash_serial + "|" + _salt).to_utf8())
 	return ctx.finish().hex_encode()
 
-func _guardiao():
-	return get_node_or_null("/root/Guardiao")
-
 func _gravar_comprovante() -> void:
 	var cfg := ConfigFile.new()
 	var device := OS.get_unique_id()
 	cfg.set_value("lic", "device", device)
 	cfg.set_value("lic", "prova", _prova(device))
-	var g = _guardiao()
-	if g and g.has_method("gravar_seguro"):
-		g.gravar_seguro(cfg, ARQUIVO)
-	else:
-		cfg.save(ARQUIVO)
+	_gravar_cfg(cfg, ARQUIVO)
 
 func _comprovante_vale() -> bool:
 	var cfg := ConfigFile.new()
-	var g = _guardiao()
-	var ok := ERR_FILE_CANT_OPEN
-	if g and g.has_method("carregar_seguro"):
-		ok = g.carregar_seguro(cfg, ARQUIVO)
-	else:
-		ok = cfg.load(ARQUIVO)
-	if ok != OK:
+	if _carregar_cfg(cfg, ARQUIVO) != OK:
 		return false
 	var device := OS.get_unique_id()
 	if str(cfg.get_value("lic", "device", "")) != device:
 		return false
 	return str(cfg.get_value("lic", "prova", "")) == _prova(device)
+
+
+# ---- Camada 3: anti-tentativas / bloqueio ------------------------------
+
+func _carregar_trava() -> void:
+	var cfg := ConfigFile.new()
+	if _carregar_cfg(cfg, TRAVA) != OK:
+		_erros = 0
+		_bloqueado = false
+		return
+	# A trava é por aparelho: APK copiado para outra box começa do zero nela.
+	if str(cfg.get_value("trava", "device", "")) != OS.get_unique_id():
+		_erros = 0
+		_bloqueado = false
+		return
+	_erros = int(cfg.get_value("trava", "erros", 0))
+	_bloqueado = bool(cfg.get_value("trava", "bloqueado", false))
+
+func _gravar_trava() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("trava", "device", OS.get_unique_id())
+	cfg.set_value("trava", "erros", _erros)
+	cfg.set_value("trava", "bloqueado", _bloqueado)
+	_gravar_cfg(cfg, TRAVA)
+
+func _apagar_arquivo(caminho: String) -> void:
+	var d := Directory.new()
+	if d.file_exists(caminho):
+		d.remove(caminho)
+
+func _bloquear() -> void:
+	_bloqueado = true
+	_erros = MAX_ERROS
+	_gravar_trava()
+	_apagar_arquivo(ARQUIVO)   # apaga a licença: a máquina "morre" até reinstalar
+	_mostrar_bloqueado()
 
 
 # ---- Liberar / telas ---------------------------------------------------
@@ -158,7 +207,10 @@ func _mostrar_ativacao() -> void:
 	_linha.visible = true
 	_botao.visible = true
 	_botao.disabled = false
-	_set_status("")
+	if _erros > 0:
+		_set_status("Atenção: %d tentativa(s) errada(s). Faltam %d para BLOQUEAR a máquina." % [_erros, MAX_ERROS - _erros])
+	else:
+		_set_status("")
 	_cortina.visible = true
 	_linha.grab_focus()
 
@@ -171,18 +223,37 @@ func _mostrar_config() -> void:
 	_set_status("")
 	_cortina.visible = true
 
+func _mostrar_bloqueado() -> void:
+	get_tree().paused = true
+	_titulo.text = "MÁQUINA BLOQUEADA"
+	_titulo.add_color_override("font_color", Color(1, 0.35, 0.3))
+	_msg.text = "Esta máquina foi bloqueada por tentativas erradas demais.\nPara usar de novo, reinstale o aplicativo com o serial correto."
+	_linha.visible = false
+	_botao.visible = false
+	_set_status("")
+	_cortina.visible = true
+
 
 func _ao_ativar() -> void:
+	if _bloqueado:
+		return
 	var s := _linha.text
 	if _normaliza(s).length() < 4:
 		_set_status("Digite o serial completo.")
 		return
 	_botao.disabled = true
 	if _serial_confere(s):
+		_erros = 0
+		_gravar_trava()
 		_gravar_comprovante()
 		_liberar()
 	else:
-		_set_status("Serial errado. Confira o número e tente de novo.")
+		_erros += 1
+		_gravar_trava()
+		if _erros >= MAX_ERROS:
+			_bloquear()
+			return
+		_set_status("Serial errado. Faltam %d tentativa(s) antes de BLOQUEAR a máquina." % (MAX_ERROS - _erros))
 		_botao.disabled = false
 		_linha.grab_focus()
 
@@ -191,13 +262,11 @@ func _ao_enter(_txt: String) -> void:
 
 
 # ---- Cortina (tela montada por código, sem .tscn) ---------------------
-# Centralização robusta: usa CenterContainer (ancorado à tela inteira) e
-# recalcula os tamanhos de acordo com a resolução real da TV, inclusive
-# quando a TV troca de resolução depois que o jogo abre.
+# Centralização robusta e adaptada à resolução real da TV.
 
 func _montar_cortina() -> void:
 	_cortina = CanvasLayer.new()
-	_cortina.layer = 200  # acima de tudo
+	_cortina.layer = 200
 	add_child(_cortina)
 
 	var fundo := ColorRect.new()
@@ -245,7 +314,6 @@ func _montar_cortina() -> void:
 	_status.autowrap = true
 	_vb.add_child(_status)
 
-	# Ajusta os tamanhos à resolução atual e sempre que a tela mudar.
 	get_viewport().connect("size_changed", self, "_ajustar_tamanhos")
 	call_deferred("_ajustar_tamanhos")
 
