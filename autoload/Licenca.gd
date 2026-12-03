@@ -15,9 +15,12 @@ extends Node
 ##   3) Depois de ativado, fica amarrado a ESTE aparelho (se copiarem o APK
 ##      para outra TV Box, ela pede o serial de novo).
 ##
-## O que ENTRA NA HORA DE MONTAR O APK (nunca vai pro GitHub): o arquivo
-## res://licenca_local.gd, gerado pelo montar_apk.sh a partir do serial da
-## máquina. Sem ele, o jogo trava avisando que está mal configurado.
+## COMO O SERIAL ENTRA: o arquivo res://licenca_local.gd. No repositório ele
+## vem como EXEMPLO (placeholder). Antes de montar o APK, rode
+## tools\preparar_licenca.ps1 -Serial <senha-da-máquina> — ele grava o hash
+## do serial ali. Sem isso, o jogo trava avisando que está mal configurado.
+##
+## No EDITOR (desenvolvimento) o ativador não trava, pra você poder testar.
 ##
 ## Não mexe em cena nenhuma: põe uma CORTINA (CanvasLayer) por cima e pausa o
 ## jogo. O Guardião roda em modo PROCESS, então continua funcionando.
@@ -43,6 +46,11 @@ var _fonte_base = null
 
 func _ready() -> void:
 	pause_mode = Node.PAUSE_MODE_PROCESS
+
+	# Rodando dentro do editor (desenvolvimento): não trava nada.
+	if OS.has_feature("editor"):
+		return
+
 	_carregar_fonte_base()
 
 	# Enquanto a cortina está de pé, o jogo por baixo fica pausado.
@@ -160,7 +168,7 @@ func _mostrar_ativacao() -> void:
 func _mostrar_config() -> void:
 	get_tree().paused = true
 	_titulo.text = "APP MAL CONFIGURADO"
-	_msg.text = "Este APK foi montado sem o serial embutido. Monte de novo com o serial da máquina (montar_apk.sh)."
+	_msg.text = "Este APK foi montado sem o serial embutido. Rode tools\\preparar_licenca.ps1 com o serial da máquina e monte de novo."
 	_linha.visible = false
 	_botao.visible = false
 	_set_status("")

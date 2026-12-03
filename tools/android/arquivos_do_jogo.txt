@@ -20,6 +20,7 @@ fonts/simbolos_do_jogo.ttf
 fonts/titan.ttf
 icon.svg
 icon.svg.import
+licenca_local.gd
 project.godot
 scene/Main Menu.tscn
 scene/abertura.tscn

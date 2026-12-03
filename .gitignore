@@ -13,6 +13,6 @@
 /logs/
 /sobras_de_versoes_antigas/
 tools/__pycache__/
-# Serial embutido na hora de montar o APK (hash do serial da máquina),
-# gerado pelo montar_apk.sh. NUNCA vai para o GitHub (repositório público).
-/licenca_local.gd
+# Chave de criptografia do APK (gerada por tools\preparar_licenca.ps1).
+# NUNCA vai para o GitHub (repositório público).
+tools/.chave_cripto.txt
