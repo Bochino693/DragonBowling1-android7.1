@@ -5,15 +5,14 @@ extends Node
 ## ========================================================================
 ## O jogo não fala com a internet NUNCA. Ele já vem com o SERIAL daquela
 ## máquina embutido (na verdade o HASH do serial — o serial em si não fica no
-## APK) e protegido pela criptografia do PCK. No 1º boot o operador digita o
-## serial; o jogo confere LOCALMENTE e libera. Depois disso, liga e roda
-## sozinho, sem wifi, para sempre.
+## APK). No 1º boot o operador digita o serial; o jogo confere LOCALMENTE e
+## libera. Depois disso, liga e roda sozinho, sem wifi, para sempre.
 ##
 ## TRAVAS (no modo offline):
-##   1) Criptografia do PCK: impede abrir o APK e ler o serial/o código.
-##   2) Só abre com o serial certo (a "senha" daquela máquina).
-##   3) Depois de ativado, fica amarrado a ESTE aparelho (se copiarem o APK
+##   1) Só abre com o serial certo (a "senha" daquela máquina).
+##   2) Depois de ativado, fica amarrado a ESTE aparelho (se copiarem o APK
 ##      para outra TV Box, ela pede o serial de novo).
+##   3) (opcional) Criptografia do PCK: impede abrir o APK e ler o código.
 ##
 ## COMO O SERIAL ENTRA: o arquivo res://licenca_local.gd. No repositório ele
 ## vem como EXEMPLO (placeholder). Antes de montar o APK, rode
@@ -36,6 +35,7 @@ var _salt := ""          # tempero do hash (vem do APK)
 var _config_ok := false
 
 var _cortina : CanvasLayer = null
+var _vb : VBoxContainer = null
 var _titulo : Label = null
 var _msg : Label = null
 var _linha : LineEdit = null
@@ -80,7 +80,6 @@ func _carregar_embutido() -> void:
 		_config_ok = false
 		return
 	var obj = script.new()
-	# O licenca_local.gd (gerado pelo montar_apk.sh) expõe hash_serial() e salt().
 	if not (obj.has_method("hash_serial") and obj.has_method("salt")):
 		_config_ok = false
 		return
@@ -93,7 +92,6 @@ func _carregar_embutido() -> void:
 # ---- Conferência do serial (offline) -----------------------------------
 
 func _normaliza(serial: String) -> String:
-	# Aceita digitado com/sem traços e espaços, maiúscula ou minúscula.
 	return serial.strip_edges().to_upper().replace("-", "").replace(" ", "")
 
 func _hash_de(serial: String) -> String:
@@ -105,7 +103,6 @@ func _hash_de(serial: String) -> String:
 func _serial_confere(serial: String) -> bool:
 	if not _config_ok:
 		return false
-	# comparação simples; os dois lados são hashes de tamanho fixo
 	return _hash_de(serial) == _hash_serial
 
 
@@ -194,10 +191,13 @@ func _ao_enter(_txt: String) -> void:
 
 
 # ---- Cortina (tela montada por código, sem .tscn) ---------------------
+# Centralização robusta: usa CenterContainer (ancorado à tela inteira) e
+# recalcula os tamanhos de acordo com a resolução real da TV, inclusive
+# quando a TV troca de resolução depois que o jogo abre.
 
 func _montar_cortina() -> void:
 	_cortina = CanvasLayer.new()
-	_cortina.layer = 200  # acima de tudo, inclusive da Cortina de transição
+	_cortina.layer = 200  # acima de tudo
 	add_child(_cortina)
 
 	var fundo := ColorRect.new()
@@ -208,51 +208,70 @@ func _montar_cortina() -> void:
 
 	var centro := CenterContainer.new()
 	centro.set_anchors_and_margins_preset(Control.PRESET_WIDE)
+	centro.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cortina.add_child(centro)
 
-	var vb := VBoxContainer.new()
-	vb.alignment = BoxContainer.ALIGN_CENTER
-	vb.set("custom_constants/separation", 26)
-	centro.add_child(vb)
+	_vb = VBoxContainer.new()
+	_vb.alignment = BoxContainer.ALIGN_CENTER
+	centro.add_child(_vb)
 
 	_titulo = _novo_label("", 64, Color(1, 0.82, 0.25))
 	_titulo.align = Label.ALIGN_CENTER
-	vb.add_child(_titulo)
+	_vb.add_child(_titulo)
 
 	_msg = _novo_label("", 34, Color(0.92, 0.94, 1))
 	_msg.align = Label.ALIGN_CENTER
 	_msg.autowrap = true
-	_msg.rect_min_size = Vector2(900, 0)
-	vb.add_child(_msg)
+	_vb.add_child(_msg)
 
 	_linha = LineEdit.new()
 	_linha.max_length = 19
 	_linha.align = LineEdit.ALIGN_CENTER
 	_linha.placeholder_text = "XXXX-XXXX-XXXX-XXXX"
-	_linha.rect_min_size = Vector2(560, 84)
+	_linha.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_aplicar_fonte(_linha, 44)
 	_linha.connect("text_entered", self, "_ao_enter")
-	vb.add_child(_linha)
+	_vb.add_child(_linha)
 
 	_botao = Button.new()
 	_botao.text = "ATIVAR"
-	_botao.rect_min_size = Vector2(420, 86)
+	_botao.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_aplicar_fonte(_botao, 40)
 	_botao.connect("pressed", self, "_ao_ativar")
-	vb.add_child(_botao)
+	_vb.add_child(_botao)
 
 	_status = _novo_label("", 28, Color(1, 0.6, 0.55))
 	_status.align = Label.ALIGN_CENTER
 	_status.autowrap = true
-	_status.rect_min_size = Vector2(900, 0)
-	vb.add_child(_status)
+	_vb.add_child(_status)
+
+	# Ajusta os tamanhos à resolução atual e sempre que a tela mudar.
+	get_viewport().connect("size_changed", self, "_ajustar_tamanhos")
+	call_deferred("_ajustar_tamanhos")
+
+func _ajustar_tamanhos() -> void:
+	if _vb == null:
+		return
+	var tela : Vector2 = get_viewport().get_visible_rect().size
+	if tela.x <= 1 or tela.y <= 1:
+		tela = Vector2(1280, 720)
+	var larg : float = clamp(tela.x * 0.8, 320.0, 1100.0)
+	var alt_campo : float = clamp(tela.y * 0.09, 56.0, 110.0)
+	_vb.set("custom_constants/separation", int(clamp(tela.y * 0.025, 14.0, 40.0)))
+	_titulo.rect_min_size = Vector2(larg, 0)
+	_msg.rect_min_size = Vector2(larg, 0)
+	_status.rect_min_size = Vector2(larg, 0)
+	_linha.rect_min_size = Vector2(clamp(tela.x * 0.5, 300.0, 640.0), alt_campo)
+	_botao.rect_min_size = Vector2(clamp(tela.x * 0.35, 240.0, 460.0), alt_campo)
 
 
 # ---- Fonte / helpers de UI --------------------------------------------
 
 func _carregar_fonte_base() -> void:
-	if ResourceLoader.exists("res://fonts/padrao_g3.tres"):
-		_fonte_base = load("res://fonts/padrao_g3.tres")
+	for caminho in ["res://fonts/padrao_g3.tres", "res://assets/fonts/padrao.tres"]:
+		if ResourceLoader.exists(caminho):
+			_fonte_base = load(caminho)
+			return
 
 func _fonte(tam: int):
 	if _fonte_base == null:
