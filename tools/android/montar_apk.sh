@@ -38,6 +38,20 @@ PY=${PY:-$FERRAMENTAS/venv_apk/bin/python}
 TRAB=${TRAB:-${TMPDIR:-/tmp}/dragonbowling_apk}
 CHAVE=$AQUI/dragonbowling.keystore
 
+# PROTEÇÃO OBRIGATÓRIA (modo offline). Sem estas duas, não monta:
+#   GODOT_SCRIPT_ENCRYPTION_KEY  64 hex (openssl rand -hex 32) que criptografa
+#     os scripts dentro do APK - a trava contra abrir e ler o código/serial.
+#   LICENCA_SERIAL  o serial (a senha) DESTA máquina; entra como hash embutido.
+KEY=${GODOT_SCRIPT_ENCRYPTION_KEY:-}
+if ! printf '%s' "$KEY" | grep -qiE '^[0-9a-f]{64}$'; then
+  echo "defina GODOT_SCRIPT_ENCRYPTION_KEY com 64 hex (ex.: export GODOT_SCRIPT_ENCRYPTION_KEY=\$(openssl rand -hex 32))" >&2
+  exit 1
+fi
+if [ -z "${LICENCA_SERIAL:-}" ]; then
+  echo "defina LICENCA_SERIAL com o serial desta máquina (ex.: LICENCA_SERIAL=ABCD-EFGH-IJKL-MNOP)" >&2
+  exit 1
+fi
+
 for f in "$GODOT3" "$MODELOS/android_release.apk" "$UBER_JAR" "$CHAVE" "$AQUI/arquivos_do_jogo.txt" \
   "$AQUI/remendo_apk.jar" "$P/android/modelo_android/extras.zip"; do
   [ -f "$f" ] || { echo "falta: $f" >&2; exit 1; }
@@ -52,7 +66,7 @@ rm -rf "$TRAB"
 mkdir -p "$TRAB/projeto" "$TRAB/saida" "$(dirname "$SAIDA")"
 
 echo "== 1. projeto"
-NOME_VERSAO="$NOME_VERSAO" GIRO="${GIRO:-}" python3 -I - "$P" "$AQUI/arquivos_do_jogo.txt" "$TRAB/projeto" <<'PY'
+NOME_VERSAO="$NOME_VERSAO" GIRO="${GIRO:-}" KEY="$KEY" python3 -I - "$P" "$AQUI/arquivos_do_jogo.txt" "$TRAB/projeto" <<'PY'
 import os, re, shutil, sys
 origem, lista, destino = sys.argv[1:4]
 nomes = [l.strip() for l in open(lista, encoding='utf-8') if l.strip()]
@@ -75,6 +89,10 @@ b = re.sub(r'(?m)^package/signed=.*$', 'package/signed=false', b)
 # (o min/target SDK só valem com o Gradle; sem ele o Godot recusa exportar)
 b = re.sub(r'(?m)^custom_build/(min_sdk|target_sdk)=.*$', r'custom_build/\1=""', b)
 b = re.sub(r'(?m)^(plugins/[A-Za-z0-9_]+)=.*$', r'\1=false', b)
+# criptografia dos scripts no APK (a chave vem do ambiente, nunca do git):
+# script_export_mode=2 => scripts criptografados com script_encryption_key
+b = re.sub(r'(?m)^script_export_mode=.*$', 'script_export_mode=2', b)
+b = re.sub(r'(?m)^script_encryption_key=.*$', 'script_encryption_key="%s"' % os.environ['KEY'], b)
 if os.environ['NOME_VERSAO']:
     b = re.sub(r'(?m)^version/name=.*$', 'version/name="%s"' % os.environ['NOME_VERSAO'], b)
 # a imagem de abertura girada como a tela do jogo (dragon/tela/giro) entra
@@ -97,7 +115,26 @@ s = s[:m.start(1)] + ','.join(filtro) + s[m.end(1):]
 open(p, 'w', encoding='utf-8').write(s)
 print('preparado: %d arquivos do jogo (versão: %s, giro: %s)' % (len(nomes), os.environ['NOME_VERSAO'] or 'a do preset', giro))
 PY
-grep -n "^version/\|^package/signed\|^custom_build/use_custom_build\|^exclude_filter" "$TRAB/projeto/export_presets.cfg"
+grep -n "^version/\|^package/signed\|^custom_build/use_custom_build\|^exclude_filter\|^script_export_mode" "$TRAB/projeto/export_presets.cfg"
+
+echo "== 1b. serial embutido (licença offline)"
+# Gera o res://licenca_local.gd na CÓPIA de trabalho (nunca no repositório):
+# guarda só o HASH do serial + um tempero. O serial em si não entra no APK.
+LICENCA_SERIAL="$LICENCA_SERIAL" python3 -I - "$TRAB/projeto" <<'PY'
+import hashlib, os, secrets, sys
+destino = sys.argv[1]
+serial = os.environ['LICENCA_SERIAL']
+# MESMA normalização do jogo (Licenca.gd _normaliza): maiúscula, sem traço/espaço
+norm = serial.strip().upper().replace('-', '').replace(' ', '')
+assert len(norm) >= 4, 'LICENCA_SERIAL muito curto'
+salt = secrets.token_hex(16)
+h = hashlib.sha256((salt + ':' + norm).encode('utf-8')).hexdigest()
+open(os.path.join(destino, 'licenca_local.gd'), 'w', encoding='utf-8', newline='\n').write(
+    'extends Reference\n'
+    'func hash_serial() -> String: return "%s"\n'
+    'func salt() -> String: return "%s"\n' % (h, salt))
+print('serial embutido: hash %s... (salt %s...)' % (h[:12], salt[:8]))
+PY
 
 echo "== 2. modelo Android do Dragon Bowling"
 CASA=$TRAB/godot
@@ -141,7 +178,7 @@ export/android/debug_keystore_pass = "dragonbowling"
 export/android/shutdown_adb_on_exit = false
 TRES
 cd "$TRAB/projeto"
-XDG_CONFIG_HOME="$CASA/config" XDG_DATA_HOME="$CASA/data" XDG_CACHE_HOME="$CASA/cache" \
+XDG_CONFIG_HOME="$CASA/config" XDG_DATA_HOME="$CASA/data" XDG_CACHE_HOME="$CASA/cache" GODOT_SCRIPT_ENCRYPTION_KEY="$KEY" \
   timeout 2400 "$GODOT3" --no-window --audio-driver Dummy --path . --export "Android" "$TRAB/saida/sem_assinatura.apk" \
   > "$TRAB/export.log" 2>&1 || true
 # (inofensivos: o "free a NULL RID" é do Godot sem tela; o "Cannot open file

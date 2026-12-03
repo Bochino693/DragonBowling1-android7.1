@@ -3,6 +3,7 @@ autoload/ArcadeControls.gd
 autoload/ArduinoBridge.gd
 autoload/GameConfig.gd
 autoload/Guardiao.gd
+autoload/Licenca.gd
 autoload/Preparo.gd
 autoload/Tela.gd
 autoload/Trava.gd
