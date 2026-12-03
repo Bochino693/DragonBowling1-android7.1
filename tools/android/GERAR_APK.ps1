@@ -852,6 +852,18 @@ function Copiar-Projeto {
 # o giro da tela e a imagem de abertura ja girada como a tela do jogo.
 function Preparar-Copia {
     $utf8 = New-Object Text.UTF8Encoding($false)
+    # PROTECAO OBRIGATORIA (modo offline). Sem estas duas, nao monta:
+    #   GODOT_SCRIPT_ENCRYPTION_KEY  64 hex (openssl rand -hex 32) que criptografa
+    #     os scripts no APK - a trava contra abrir e ler o codigo/serial.
+    #   LICENCA_SERIAL  o serial (a senha) DESTA maquina; vira hash embutido.
+    $chaveCripto = $env:GODOT_SCRIPT_ENCRYPTION_KEY
+    if (-not ($chaveCripto -match '^[0-9a-fA-F]{64}$')) {
+        throw "defina a variavel GODOT_SCRIPT_ENCRYPTION_KEY com 64 hex (ex.: no PowerShell: `$env:GODOT_SCRIPT_ENCRYPTION_KEY = 'xxxx...'). E a chave que criptografa os scripts no APK."
+    }
+    $serialLic = $env:LICENCA_SERIAL
+    if (-not $serialLic) {
+        throw "defina a variavel LICENCA_SERIAL com o serial desta maquina (ex.: `$env:LICENCA_SERIAL = 'ABCD-EFGH-IJKL-MNOP')."
+    }
     $presets = Join-Path $script:Copia "export_presets.cfg"
     $t = [IO.File]::ReadAllText($presets)
     $i = $t.IndexOf('name="' + $NomePreset + '"')
@@ -866,6 +878,10 @@ function Preparar-Copia {
     $b = [Regex]::Replace($b, '(?m)^custom_build/(min_sdk|target_sdk)=[^\r\n]*', 'custom_build/$1=""')
     $b = [Regex]::Replace($b, '(?m)^package/signed=[^\r\n]*', 'package/signed=false')
     $b = [Regex]::Replace($b, '(?m)^(plugins/[A-Za-z0-9_]+)=[^\r\n]*', '$1=false')
+    # criptografia dos scripts no APK (chave do ambiente, nunca do git):
+    # script_export_mode=2 => scripts criptografados com script_encryption_key
+    $b = [Regex]::Replace($b, '(?m)^script_export_mode=[^\r\n]*', 'script_export_mode=2')
+    $b = [Regex]::Replace($b, '(?m)^script_encryption_key=[^\r\n]*', 'script_encryption_key="' + $chaveCripto + '"')
     if ($Versao) {
         $b = [Regex]::Replace($b, '(?m)^version/name=[^\r\n]*', ('version/name="' + $Versao.Replace('"', '').Replace('$', '$$') + '"'))
     }
@@ -888,6 +904,17 @@ function Preparar-Copia {
         $c = [Regex]::Replace($c, '(?m)^boot_splash/image=[^\r\n]*', ('boot_splash/image="res://sprites/marca/splash_giro_' + $s + '.png"'))
     }
     [IO.File]::WriteAllText($proj, $c, $utf8)
+    # Serial embutido (licenca offline): grava o res://licenca_local.gd na copia
+    # de trabalho, so com o HASH do serial. O serial em si NAO entra no APK.
+    # Mesma normalizacao do jogo (Licenca.gd _normaliza): maiuscula, sem traco/espaco.
+    $norm = ($serialLic.Trim().ToUpper() -replace '[- ]', '')
+    if ($norm.Length -lt 4) { throw "LICENCA_SERIAL muito curto." }
+    $salt = -join ((1..32) | ForEach-Object { '{0:x}' -f (Get-Random -Minimum 0 -Maximum 16) })
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $hash = (($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($salt + ':' + $norm))) | ForEach-Object { '{0:x2}' -f $_ }) -join ''
+    $embut = "extends Reference`nfunc hash_serial() -> String: return ""$hash""`nfunc salt() -> String: return ""$salt""`n"
+    [IO.File]::WriteAllText((Join-Path $script:Copia "licenca_local.gd"), $embut, $utf8)
+    Ok "serial embutido (hash $($hash.Substring(0,12))...)"
     Ok "versao $($script:NomeVersao), giro $Giro"
 }
 
