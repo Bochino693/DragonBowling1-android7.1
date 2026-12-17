@@ -25,6 +25,9 @@
 #   TRAB      pasta de trabalho (apagada a cada vez)
 #   GIRO      1 (topo do jogo na esquerda do HDMI), -1 (na direita) ou 0;
 #             sem ele vale o dragon/tela/giro do project.godot
+#   SEM_SERIAL=1  APK SEM O ATIVADOR (sem pedir o código serial): só na
+#             cópia de trabalho, o autoload Licenca sai do project.godot e
+#             os arquivos dele não entram no APK. O repositório não muda.
 set -e
 FERRAMENTAS=${FERRAMENTAS:-$HOME/ferramentas_godot3}
 AQUI=$(cd "$(dirname "$0")" && pwd)
@@ -52,10 +55,14 @@ rm -rf "$TRAB"
 mkdir -p "$TRAB/projeto" "$TRAB/saida" "$(dirname "$SAIDA")"
 
 echo "== 1. projeto"
-NOME_VERSAO="$NOME_VERSAO" GIRO="${GIRO:-}" python3 -I - "$P" "$AQUI/arquivos_do_jogo.txt" "$TRAB/projeto" <<'PY'
+NOME_VERSAO="$NOME_VERSAO" GIRO="${GIRO:-}" SEM_SERIAL="${SEM_SERIAL:-}" python3 -I - "$P" "$AQUI/arquivos_do_jogo.txt" "$TRAB/projeto" <<'PY'
 import os, re, shutil, sys
 origem, lista, destino = sys.argv[1:4]
 nomes = [l.strip() for l in open(lista, encoding='utf-8') if l.strip()]
+# SEM_SERIAL=1: sem o ativador (nem o autoload, nem os arquivos dele)
+sem_serial = os.environ.get('SEM_SERIAL', '') == '1'
+if sem_serial:
+    nomes = [n for n in nomes if n not in ('autoload/Licenca.gd', 'licenca_local.gd')]
 faltam = [n for n in nomes if not os.path.isfile(os.path.join(origem, n))]
 assert not faltam, 'faltam arquivos do jogo: %s' % faltam[:10]
 for n in nomes:
@@ -88,6 +95,9 @@ assert n == 1, 'dragon/tela/giro'
 nome = {'1': '1', '-1': 'm1', '0': '0'}[giro]
 c, n = re.subn(r'(?m)^boot_splash/image=.*$', 'boot_splash/image="res://sprites/marca/splash_giro_%s.png"' % nome, c)
 assert n == 1, 'boot_splash/image'
+if sem_serial:
+    c, n = re.subn(r'(?m)^Licenca=.*\n', '', c)
+    assert n == 1, 'autoload Licenca'
 open(p2, 'w', encoding='utf-8').write(c)
 m = re.search(r'(?m)^exclude_filter="([^"]*)"', s[:i] + b)
 filtro = [f for f in m.group(1).split(',') if f and not f.startswith('sprites/marca/splash_giro_')]
@@ -95,7 +105,8 @@ filtro += ['sprites/marca/splash_giro_%s.png' % x for x in ('0', '1', 'm1') if x
 s = s[:i] + b + s[j:]
 s = s[:m.start(1)] + ','.join(filtro) + s[m.end(1):]
 open(p, 'w', encoding='utf-8').write(s)
-print('preparado: %d arquivos do jogo (versão: %s, giro: %s)' % (len(nomes), os.environ['NOME_VERSAO'] or 'a do preset', giro))
+print('preparado: %d arquivos do jogo (versão: %s, giro: %s, ativador: %s)' % (len(nomes), os.environ['NOME_VERSAO'] or 'a do preset', giro,
+      'SEM (SEM_SERIAL=1)' if sem_serial else 'com o serial do licenca_local.gd'))
 PY
 grep -n "^version/\|^package/signed\|^custom_build/use_custom_build\|^exclude_filter" "$TRAB/projeto/export_presets.cfg"
 
