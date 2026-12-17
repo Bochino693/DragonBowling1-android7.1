@@ -577,7 +577,52 @@ public class DragonSerial extends GodotPlugin {
 		}
 	}
 
-	/** Abre a tela inicial da própria TV (o nome dela, "config" ou ""); o guarda espera 15 min. */
+	/**
+	 * INSTALAÇÃO / menu do operador (alguém com o controle): a escolha da
+	 * tela inicial - "ja" (já é o jogo), "papel", "ajustes", "escolha" (a
+	 * janela "Sempre / Só uma vez"), "app" (a página da tela inicial da TV,
+	 * para LIMPAR PADRÕES), "config" ou "" (InicioDaTv.escolher).
+	 */
+	@UsedByGodot
+	public String escolher_tela_inicial() {
+		Activity a = getActivity();
+		if (a == null) {
+			return "";
+		}
+		pausar_guarda(180000);
+		try {
+			// (a TV tinha sido devolvida: o abrir ao ligar volta)
+			InicioDaTv.religar(a);
+			return InicioDaTv.escolher(a, false);
+		} catch (Throwable t) {
+			anotar("tela inicial: " + t);
+			return "";
+		}
+	}
+
+	/** DEVOLVER A TV: o jogo para de abrir sozinho ("ok" = a tela da TV abriu). */
+	@UsedByGodot
+	public String devolver_tv() {
+		Activity a = getActivity();
+		if (a == null) {
+			return "";
+		}
+		try {
+			return InicioDaTv.devolverTv(a);
+		} catch (Throwable t) {
+			anotar("devolver: " + t);
+			return "";
+		}
+	}
+
+	/** O abrir ao ligar está ligado? (false = a TV foi devolvida no menu do operador) */
+	@UsedByGodot
+	public boolean abre_ao_ligar_ligado() {
+		Activity a = getActivity();
+		return a == null || InicioDaTv.telaDoJogoLigada(a);
+	}
+
+	/** Abre a tela inicial da própria TV (o nome dela, "config" ou ""); por 15 min nada traz o jogo de volta. */
 	@UsedByGodot
 	public String sair_para_tv() {
 		Activity a = getActivity();

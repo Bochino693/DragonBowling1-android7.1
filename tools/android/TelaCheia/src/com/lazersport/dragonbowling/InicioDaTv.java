@@ -493,10 +493,97 @@ final class InicioDaTv {
 		return agora < ate && ate - agora <= 20 * 60000L;
 	}
 
+	// ------------------------------------------------------------ o operador saiu
+	private static final long SAIDA_MS = 15 * 60000L;
+
+	/**
+	 * O OPERADOR SAIU PARA A TELA DA TV (menu do operador ou HOME 5 vezes):
+	 * por 15 min NADA traz o jogo de volta - nem o HOME (DragonInicioAtivo abre
+	 * a tela da TV), nem o serviço, nem o guarda, nem a volta da espera. Abrir
+	 * o Dragon Bowling pela lista de apps acaba a saída na hora.
+	 */
+	static void marcarSaida(Context c) {
+		c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+				.putLong("saida_ate", SystemClock.elapsedRealtime() + SAIDA_MS).commit();
+	}
+
+	static void limparSaida(Context c) {
+		c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("saida_ate").commit();
+	}
+
+	static boolean operadorSaiu(Context c) {
+		long ate = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("saida_ate", 0);
+		long agora = SystemClock.elapsedRealtime();
+		// (depois de a TV religar o relógio recomeça: a saída não vale mais)
+		return agora < ate && ate - agora <= SAIDA_MS;
+	}
+
+	/**
+	 * O jogo pode se trazer para a frente sozinho? Não com o operador usando a
+	 * TV (saída) nem com a TV devolvida (o abrir ao ligar desligado).
+	 */
+	static boolean podeTrazerJogo(Context c) {
+		return !operadorSaiu(c) && telaDoJogoLigada(c);
+	}
+
+	/** A tela inicial da própria TV, sem marcar nada (o HOME durante a saída). */
+	static boolean abrirTelaDaTv(Context c) {
+		ResolveInfo outra = outraTela(c);
+		if (outra != null) {
+			Intent i = home().setClassName(outra.activityInfo.packageName, outra.activityInfo.name)
+					.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+			if (abrir(c, i)) {
+				return true;
+			}
+		}
+		return abrir(c, new Intent(Settings.ACTION_SETTINGS));
+	}
+
+	// ------------------------------------------------------------ devolver a TV
+	/**
+	 * DEVOLVER A TV (menu do operador): o jogo PARA de abrir sozinho - deixa
+	 * de ser a tela inicial (a da TV volta), o serviço de abrir ao ligar se
+	 * desliga, o guarda para e o aviso de "ligou" não abre mais nada. O jogo
+	 * continua instalado e abre pela lista de apps. Volta tudo pelo menu do
+	 * operador: "> ABRIR O JOGO AO LIGAR" (instalação).
+	 */
+	static String devolverTv(Context c) {
+		try {
+			c.getPackageManager().setComponentEnabledSetting(new ComponentName(c, DragonInicioAtivo.class),
+					PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+		} catch (Throwable t) {
+			Log.i(TAG, "devolver: tela inicial: " + t);
+		}
+		try {
+			c.getPackageManager().clearPackagePreferredActivities(c.getPackageName());
+		} catch (Throwable t) {
+			Log.i(TAG, "devolver: padrão: " + t);
+		}
+		DragonAutoOk.desligar();
+		try {
+			c.stopService(new Intent(c, DragonSempre.class));
+		} catch (Throwable t) {
+			Log.i(TAG, "devolver: guarda: " + t);
+		}
+		limparSaida(c);
+		return abrirTelaDaTv(c) ? "ok" : "";
+	}
+
+	/** O abrir ao ligar volta (a instalação pede a tela inicial de novo). */
+	static void religar(Context c) {
+		try {
+			c.getPackageManager().setComponentEnabledSetting(new ComponentName(c, DragonInicioAtivo.class),
+					PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+		} catch (Throwable t) {
+			Log.i(TAG, "religar: " + t);
+		}
+	}
+
 	/** Abre a tela inicial da própria TV (ou os ajustes): o nome dela, "config" ou "". */
 	static String sairParaTv(Context c) {
-		// o operador vai usar a TV: o guarda espera 15 min (HOME volta ao jogo)
-		pausarGuarda(c, 15 * 60000L);
+		// o operador vai usar a TV: por 15 min nada traz o jogo de volta
+		marcarSaida(c);
+		pausarGuarda(c, SAIDA_MS);
 		ResolveInfo outra = outraTela(c);
 		if (outra != null) {
 			Intent i = home().setClassName(outra.activityInfo.packageName, outra.activityInfo.name)
@@ -544,8 +631,8 @@ final class InicioDaTv {
 				}
 				long apagada = apagouEm > 0 ? SystemClock.elapsedRealtime() - apagouEm : 0;
 				apagouEm = 0;
-				if (apagada < APAGADA_PARA_REINICIAR_MS) {
-					return;
+				if (apagada < APAGADA_PARA_REINICIAR_MS || !podeTrazerJogo(app)) {
+					return;   // (o operador está usando a TV, ou a TV foi devolvida)
 				}
 				Log.i(TAG, "inicio: a TV voltou da espera (" + apagada / 1000 + " s): o jogo reinicia");
 				new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
