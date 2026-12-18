@@ -45,7 +45,11 @@ const PASSOS := ["sobrepor", "inicio", "auto_ok", "arduino"]
 ## a instalação mudou: a TV que já tinha feito convida de novo UMA vez (o
 ## que já está feito é pulado). 2: a tela inicial e o serviço de abrir ao
 ## ligar; 3: o Arduino só no modo fichas, por último
-const VERSAO := 3
+const VERSAO := 4
+## (4) os passos COM_OK não ficam mais esperando só o OK do controle remoto:
+## abrem sozinhos depois deste tempo de leitura (antes, sem o OK em 90 s,
+## eram pulados em silêncio - a TV ficava sem a tela inicial e sem o serviço)
+const ESPERA_LER_S := 8.0
 ## os passos que esperam o OK do controle antes de abrir a tela do Android
 const COM_OK := ["inicio", "auto_ok"]
 const CONVITE_S := 120.0
@@ -55,8 +59,8 @@ const DICAS := {
 	"arduino": "4/4  ARDUINO (MODO FICHAS): MARQUE \"USAR POR PADRÃO\" (SEMPRE) E ESCOLHA OK\n(O OK NÃO RESPONDE? USE AS SETAS DO CONTROLE ATÉ O OK)\nFICA SALVO: O ARDUINO NUNCA MAIS PERGUNTA, NEM DEPOIS DE DESLIGAR",
 	"arduino_conectar": "4/4  ARDUINO (MODO FICHAS): CONECTE O CABO USB DO ARDUINO NA TV BOX\n(NA JANELA QUE APARECER MARQUE \"USAR POR PADRÃO\" E OK)",
 	"sobrepor": "1/4  LIGUE \"PERMITIR SOBREPOR A OUTROS APPS\" PARA O DRAGON BOWLING\nE APERTE VOLTAR: ASSIM O JOGO ABRE SOZINHO TODA VEZ QUE A TV BOX LIGA",
-	"inicio": "2/4  TELA INICIAL - APERTE OK NO CONTROLE\nNA JANELA ESCOLHA DRAGON BOWLING E TOQUE EM SEMPRE.\nABRIU A PÁGINA DE OUTRO APP? TOQUE EM \"LIMPAR PADRÕES\",\nAPERTE HOME E ESCOLHA DRAGON BOWLING > SEMPRE",
-	"auto_ok": "3/4  ABRIR AO LIGAR - APERTE OK NO CONTROLE\nNA TELA DO ANDROID LIGUE\n\"DRAGON BOWLING: ABRIR AO LIGAR E ARDUINO\",\nCONFIRME (OK / PERMITIR) E APERTE VOLTAR",
+	"inicio": "2/4  TELA INICIAL (A TV BOX LIGA DIRETO NO JOGO)\nNA JANELA ESCOLHA DRAGON BOWLING E TOQUE EM SEMPRE.\nABRIU A PÁGINA DE OUTRO APP? TOQUE EM \"LIMPAR PADRÕES\",\nAPERTE HOME E ESCOLHA DRAGON BOWLING > SEMPRE",
+	"auto_ok": "3/4  ABRIR AO LIGAR E ARDUINO DIRETO\nNA TELA DO ANDROID LIGUE\n\"DRAGON BOWLING: ABRIR AO LIGAR E ARDUINO\",\nCONFIRME (OK / PERMITIR) E APERTE VOLTAR",
 }
 
 ## quem mostra os avisos na tela (a Trava: aviso_android(texto))
@@ -115,7 +119,11 @@ func _input(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo():
 		return
 	if _fase == "dica" and _passo >= 0 and PASSOS[_passo] in COM_OK:
-		if event is InputEventKey and (event as InputEventKey).scancode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+		# OK do controle remoto, ou START / BOLINHA (centro) da máquina
+		var ok := event is InputEventKey and (event as InputEventKey).scancode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]
+		if not ok:
+			ok = ArcadeControls.eh_start(event) or ArcadeControls.tecla_jogada(event) == "C"
+		if ok:
 			get_tree().set_input_as_handled()
 			_ok_passo = true
 		return
@@ -155,11 +163,10 @@ func _process(_delta: float) -> void:
 					_proximo()   # conectou (ou ninguém conectou o cabo): segue
 				return
 			if PASSOS[_passo] in COM_OK:
-				# (o texto fica até o OK: quem instala lê o que fazer)
-				if _ok_passo:
+				# o texto fica ESPERA_LER_S (para ler o que fazer na tela do
+				# Android) e a tela abre sozinha; o OK / START abre antes
+				if _ok_passo or _t > ESPERA_LER_S:
 					_abrir_janela()
-				elif _t > JANELA_MAX_S:
-					_proximo()
 				return
 			if _t > 1.4:
 				_abrir_janela()
@@ -189,6 +196,8 @@ func _proximo() -> void:
 	var p: String = PASSOS[_passo]
 	if p == "arduino" and not ArduinoBridge.sem_permissao():
 		_aviso(DICAS["arduino_conectar"])
+	elif p in COM_OK:
+		_aviso(DICAS[p] + "\n(ABRE SOZINHO EM %d s - OU APERTE OK / START)" % int(ESPERA_LER_S))
 	else:
 		_aviso(DICAS[p])
 
