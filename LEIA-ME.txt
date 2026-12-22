@@ -107,6 +107,11 @@ arduino\1_RELE_principal\ligacao_arduino_rele.pdf).
 COMO GERAR E INSTALAR
 ---------------------
 1. Extraia o zip numa pasta (de preferencia nova).
+   (Baixou de novo do git - git pull ou o zip do GitHub? E so montar: o APK
+   sai LIVRE, SEM pedir o codigo serial. Para travar a maquina com o serial
+   dela, use o GRAVAR_SERIAL.bat no lugar do GERAR_APK_AGORA.bat; depois
+   rode "git checkout export_presets.cfg licenca_local.gd" para o proximo
+   APK sair livre de novo.)
 2. Dois cliques em GERAR_APK_AGORA.bat. SEM GRADLE e sem o SDK do Android:
    na 1a vez ele baixa sozinho o que faltar (Godot 3.6.3, Java, o adb e so
    o modelo Android do Godot, ~50 MB) e leva de 5 a 20 min; depois, 2 a

@@ -18,8 +18,10 @@ extends Node
 ##      (precisa de export templates próprios; ligada no preparar_licenca).
 ##
 ## COMO O SERIAL ENTRA: o arquivo res://licenca_local.gd. No repositório ele
-## vem como EXEMPLO (placeholder). Antes de montar o APK, rode
-## tools\preparar_licenca.ps1 -Serial <senha-da-máquina>.
+## vem como EXEMPLO (placeholder): com ele o jogo sai LIVRE, SEM o ativador
+## (o APK que sai direto do git, por qualquer caminho de montagem). Para
+## travar a máquina com o serial dela: GRAVAR_SERIAL.bat (ou
+## tools\preparar_licenca.ps1 -Serial <senha-da-máquina>) antes de montar.
 ##
 ## No EDITOR (desenvolvimento) o ativador não trava, pra você poder testar.
 
@@ -57,6 +59,16 @@ func _ready() -> void:
 
 	# Rodando dentro do editor (desenvolvimento): não trava nada.
 	if OS.has_feature("editor"):
+		return
+
+	# SEM SERIAL GRAVADO = JOGO LIVRE (sem o ativador). O licenca_local.gd do
+	# repositório é o EXEMPLO ("COLE_..."): o APK montado direto do git - pelo
+	# GERAR_APK_AGORA.bat, pelo montar_apk.sh ou exportado à mão no editor -
+	# abre o jogo normalmente, sem pedir serial. Só o APK montado depois do
+	# GRAVAR_SERIAL.bat (tools\preparar_licenca.ps1, que grava o hash do
+	# serial da máquina) liga o ativador.
+	if _sem_serial_gravado():
+		print("Licenca: sem serial gravado (licenca_local.gd de exemplo): jogo livre, sem o ativador")
 		return
 
 	_carregar_fonte_base()
@@ -98,6 +110,21 @@ func _carregar_embutido() -> void:
 	_hash_serial = str(obj.hash_serial())
 	_salt = str(obj.salt())
 	_config_ok = _hash_serial != "" and _salt != "" and _hash_serial.find("COLE_") == -1
+
+
+## O licenca_local.gd é o EXEMPLO do repositório (nenhum serial gravado)?
+## (arquivo faltando ou estragado NÃO conta como exemplo: aí o jogo avisa
+## "APP MAL CONFIGURADO", como antes)
+func _sem_serial_gravado() -> bool:
+	var script = load(EMBUTIDO) if ResourceLoader.exists(EMBUTIDO) else null
+	if script == null:
+		script = load(EMBUTIDO)
+	if script == null:
+		return false
+	var obj = script.new()
+	if not obj.has_method("hash_serial"):
+		return false
+	return str(obj.hash_serial()).begins_with("COLE_")
 
 
 # ---- Conferência do serial (offline) -----------------------------------

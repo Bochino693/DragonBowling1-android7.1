@@ -106,7 +106,9 @@ s = s[:i] + b + s[j:]
 s = s[:m.start(1)] + ','.join(filtro) + s[m.end(1):]
 open(p, 'w', encoding='utf-8').write(s)
 print('preparado: %d arquivos do jogo (versão: %s, giro: %s, ativador: %s)' % (len(nomes), os.environ['NOME_VERSAO'] or 'a do preset', giro,
-      'SEM (SEM_SERIAL=1)' if sem_serial else 'com o serial do licenca_local.gd'))
+      'SEM (SEM_SERIAL=1)' if sem_serial else
+      ('livre: sem serial gravado (licenca_local.gd de exemplo)' if 'COLE_' in open('licenca_local.gd', encoding='utf-8').read()
+       else 'LIGADO: com o serial gravado no licenca_local.gd')))
 PY
 grep -n "^version/\|^package/signed\|^custom_build/use_custom_build\|^exclude_filter" "$TRAB/projeto/export_presets.cfg"
 
