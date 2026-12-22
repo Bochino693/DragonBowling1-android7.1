@@ -212,7 +212,8 @@ func _instalacao_no_menu() -> void:
 	if not roteiro.falta():
 		return
 	var p: Object = ArduinoBridge.plugin()
-	if p != null and p.has_method("abre_ao_ligar_ligado") and not bool(p.call("abre_ao_ligar_ligado")):
+	# (sem has_method: o plugin Android só atende call() - ver instalacao.gd)
+	if p != null and not bool(p.call("abre_ao_ligar_ligado")):
 		# a TV foi devolvida no menu do operador: nada de convite
 		roteiro.marcar_feita()
 		return
