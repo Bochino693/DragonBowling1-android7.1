@@ -94,8 +94,12 @@ arduino\1_RELE_principal\ligacao_arduino_rele.pdf).
        sozinho - deixa de ser a tela inicial, o servico de abrir ao ligar se
        desliga e o guarda para. O jogo continua instalado (abre pela lista
        de apps). Para voltar: menu do operador > ABRIR O JOGO AO LIGAR.
-   O convite "PRIMEIRA INSTALACAO" aparece UMA VEZ SO (feito ou nao); depois,
-   so pelo menu do operador > ABRIR O JOGO AO LIGAR.
+   O convite de instalacao (build 23): enquanto a TV NAO abre o jogo
+   sozinha (o jogo nao e a tela inicial e o servico esta desligado), ele
+   aparece a cada vez que o jogo abre, no menu - aperte OK NO CONTROLE
+   REMOTO (o START da maquina nao serve ali). Com a tela inicial ou o
+   servico ligado (ou a TV devolvida), nunca mais aparece. Rodar de novo:
+   menu do operador > ABRIR O JOGO AO LIGAR.
 7. SEM ARDUINO O JOGO CONTINUA IGUAL: so com a Zero Delay, no modo livre,
    nada muda (a faixa de fichas nem aparece). Teste no PC com um Arduino de
    mentira: godot3 --path . -s res://.teste/arduino.gd (precisa de tela).

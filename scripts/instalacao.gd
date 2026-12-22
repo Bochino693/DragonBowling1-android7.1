@@ -84,14 +84,38 @@ func _ready() -> void:
 	if forcado:
 		_proximo()
 	else:
-		_aviso("PRIMEIRA INSTALAÇÃO DO DRAGON BOWLING\nAPERTE OK NO CONTROLE REMOTO PARA LIBERAR O ARDUINO\nE O JOGO ABRINDO SOZINHO AO LIGAR A TV (UMA VEZ SÓ)")
+		_aviso("INSTALAÇÃO DO DRAGON BOWLING (UMA VEZ SÓ)\nA TV AINDA NÃO ABRE O JOGO SOZINHA AO LIGAR.\nAPERTE OK NO CONTROLE REMOTO DA TV BOX PARA CONFIGURAR\n(O START DA MÁQUINA NÃO SERVE AQUI)")
 
 
-## Falta a instalação nesta TV Box? (só no Android, só a primeira vez)
+## Falta a instalação nesta TV Box? (só no Android)
+##  - a versão da instalação subiu (convida UMA vez), ou
+##  - a TV AINDA NÃO ABRE O JOGO SOZINHA: o jogo não é a tela inicial e o
+##    serviço "abrir ao ligar e Arduino" está desligado. Aí o convite volta a
+##    cada vez que o jogo abre (uma vez por abertura, no menu), até um dos
+##    dois estar ligado - antes ele aparecia uma vez só e, se alguém apertasse
+##    o START da máquina ou ninguém apertasse o OK do controle, a TV ficava
+##    sem configuração para sempre. Com um dos dois ligado (ou a TV devolvida
+##    no menu do operador), nunca mais aparece.
 static func falta() -> bool:
 	if OS.get_name() != "Android":
 		return false
-	return int(Ajustes.valor("android", "instalacao_versao")) < VERSAO
+	if int(Ajustes.valor("android", "instalacao_versao")) < VERSAO:
+		return true
+	return not abre_sozinho()
+
+
+## A TV abre o jogo sozinha ao ligar? (o jogo é a tela inicial, ou o serviço
+## de abrir ao ligar está ligado; a TV devolvida conta como "sim": ali o
+## operador escolheu que o jogo NÃO abra sozinho)
+static func abre_sozinho() -> bool:
+	var plugin: Object = ArduinoBridge.plugin()
+	if plugin == null or not plugin.has_method("tela_inicial"):
+		return true
+	if plugin.has_method("abre_ao_ligar_ligado") and not bool(plugin.call("abre_ao_ligar_ligado")):
+		return true
+	if str(plugin.call("tela_inicial")) == "jogo":
+		return true
+	return plugin.has_method("auto_ok_ligado") and bool(plugin.call("auto_ok_ligado"))
 
 
 ## Já está tudo permitido (preparado pelo PC ou pelo adb da própria TV)?
