@@ -355,7 +355,8 @@ func pedir_permissao_agora() -> void:
 ## O serviço de acessibilidade do jogo (aperta OK na janela do USB) está
 ## ligado? (consulta o Android a cada 5 s no máximo)
 func auto_ok_ligado() -> bool:
-	if _plugin == null or not _plugin.has_method("auto_ok_ligado"):
+	# (sem has_method: o plugin Android só atende call() - has_method dá false)
+	if _plugin == null:
 		return false
 	var agora := Time.get_ticks_msec()
 	if agora - _auto_ok_visto >= 5000:

@@ -383,7 +383,8 @@ func _fim_devolver() -> void:
 ## O abrir ao ligar está ligado? (false = a TV foi devolvida)
 func _abre_ao_ligar_ligado() -> bool:
 	var p: Object = ArduinoBridge.plugin()
-	return p == null or not p.has_method("abre_ao_ligar_ligado") or bool(p.call("abre_ao_ligar_ligado"))
+	# (sem has_method: o plugin Android só atende call() - ver instalacao.gd)
+	return p == null or bool(p.call("abre_ao_ligar_ligado"))
 
 
 ## Os dois caminhos que sempre abrem o jogo ao ligar: o jogo é a TELA
@@ -393,7 +394,7 @@ func _abre_ao_ligar() -> int:
 	if p == null:
 		return 0
 	var n := 0
-	if p.has_method("tela_inicial") and str(p.call("tela_inicial")) == "jogo":
+	if str(p.call("tela_inicial")) == "jogo":
 		n += 1
 	if ArduinoBridge.auto_ok_ligado():
 		n += 1
@@ -404,7 +405,7 @@ func _abre_ao_ligar() -> int:
 ## Box, só explica; com a dica, ela aparece por cima antes de a tela abrir.
 func _aviso_do_android(titulo: String, metodo: String, dica: String) -> void:
 	var p: Object = ArduinoBridge.plugin()
-	if p == null or not p.has_method(metodo):
+	if p == null:
 		Trava.avisar(titulo, 1.6)
 		return
 	if dica != "":

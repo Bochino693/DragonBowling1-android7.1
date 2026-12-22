@@ -107,15 +107,20 @@ static func falta() -> bool:
 ## A TV abre o jogo sozinha ao ligar? (o jogo é a tela inicial, ou o serviço
 ## de abrir ao ligar está ligado; a TV devolvida conta como "sim": ali o
 ## operador escolheu que o jogo NÃO abra sozinho)
+## ATENÇÃO (Godot 3): o plugin Android (DragonSerial, um singleton JNI) só
+## atende call() - has_method() responde SEMPRE false para os métodos dele.
+## Por isso o plugin é chamado direto, sem has_method (o APK sempre traz
+## todos os métodos). Antes, com has_method, a instalação achava que não
+## havia nada a configurar e se marcava feita sem perguntar nada.
 static func abre_sozinho() -> bool:
 	var plugin: Object = ArduinoBridge.plugin()
-	if plugin == null or not plugin.has_method("tela_inicial"):
+	if plugin == null:
 		return true
-	if plugin.has_method("abre_ao_ligar_ligado") and not bool(plugin.call("abre_ao_ligar_ligado")):
+	if not bool(plugin.call("abre_ao_ligar_ligado")):
 		return true
 	if str(plugin.call("tela_inicial")) == "jogo":
 		return true
-	return plugin.has_method("auto_ok_ligado") and bool(plugin.call("auto_ok_ligado"))
+	return bool(plugin.call("auto_ok_ligado"))
 
 
 ## Já está tudo permitido (preparado pelo PC ou pelo adb da própria TV)?
@@ -232,14 +237,11 @@ static func _precisa_com(p: String, plugin: Object) -> bool:
 			# só no modo fichas: no modo livre a Zero Delay basta
 			return not Ajustes.modo_livre() and ArduinoBridge.tem_plugin() and not ArduinoBridge.connected
 		"sobrepor":
-			return plugin != null and plugin.has_method("falta_ao_ligar") \
-				and "sobrepor" in str(plugin.call("falta_ao_ligar"))
+			return plugin != null and "sobrepor" in str(plugin.call("falta_ao_ligar"))
 		"inicio":
-			return plugin != null and plugin.has_method("tela_inicial") \
-				and str(plugin.call("tela_inicial")) != "jogo"
+			return plugin != null and str(plugin.call("tela_inicial")) != "jogo"
 		"auto_ok":
-			return plugin != null and plugin.has_method("auto_ok_ligado") \
-				and not bool(plugin.call("auto_ok_ligado"))
+			return plugin != null and not bool(plugin.call("auto_ok_ligado"))
 	return false
 
 
